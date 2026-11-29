@@ -60,6 +60,9 @@ func Enabled(cfg config.Config) []providers.Provider {
 	if cfg.Cursor.Enabled {
 		all["cursor"] = providers.Cursor{Cfg: cfg.Cursor}
 	}
+	if cfg.Grok.Enabled {
+		all["grok"] = providers.Grok{Cfg: cfg.Grok}
+	}
 	if cfg.OpenRouter.Enabled {
 		all["openrouter"] = providers.OpenRouter{Cfg: cfg.OpenRouter}
 	}
@@ -73,7 +76,7 @@ func Enabled(cfg config.Config) []providers.Provider {
 			delete(all, id)
 		}
 	}
-	for _, id := range []string{"claude", "codex", "cursor", "openrouter", "typesafe"} {
+	for _, id := range []string{"claude", "codex", "cursor", "grok", "openrouter", "typesafe"} {
 		if p, ok := all[id]; ok {
 			out = append(out, p)
 		}

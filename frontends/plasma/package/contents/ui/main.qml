@@ -27,6 +27,7 @@ PlasmoidItem {
             claude: root.cfg.colorClaude,
             codex: root.cfg.colorCodex,
             cursor: root.cfg.colorCursor,
+            grok: root.cfg.colorGrok,
             openrouter: root.cfg.colorOpenrouter,
             typesafe: root.cfg.colorTypesafe
         })
@@ -188,7 +189,7 @@ PlasmoidItem {
         onTriggered: dataStore.nowMs = Date.now()
     }
 
-    // --- refresh soon after Claude or Codex is used ---
+    // --- refresh soon after Claude, Codex or Grok is used ---
 
     Plasma5Support.DataSource {
         id: activity
@@ -208,7 +209,7 @@ PlasmoidItem {
         repeat: true
         running: true
         onTriggered: activity.connectSource(
-            "stat -c %Y \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/history.jsonl\" \"${CODEX_HOME:-$HOME/.codex}/history.jsonl\" 2>/dev/null | sort -n | tail -1 #" + (++root.nonce))
+            "stat -c %Y \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/history.jsonl\" \"${CODEX_HOME:-$HOME/.codex}/history.jsonl\" \"${GROK_HOME:-$HOME/.grok}/logs/unified.jsonl\" 2>/dev/null | sort -n | tail -1 #" + (++root.nonce))
     }
 
     // The core's 5-minute floor keeps this from hammering the APIs.

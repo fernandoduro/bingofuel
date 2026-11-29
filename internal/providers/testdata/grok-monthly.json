@@ -1,0 +1,12 @@
+{
+  "subscriptionTier": "SuperGrok Heavy",
+  "config": {
+    "credit_usage_percent": 10,
+    "current_period": {
+      "type": "USAGE_PERIOD_TYPE_MONTHLY",
+      "start": "2026-11-17T00:00:00Z",
+      "end": "2026-12-17T00:00:00Z"
+    },
+    "prepaid_balance": {"val": 0}
+  }
+}

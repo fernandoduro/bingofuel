@@ -1,0 +1,26 @@
+{
+  "subscription_tier": "SuperGrok",
+  "email": "person@example.com",
+  "user_id": "user-FAKE",
+  "refresh_token": "refresh-FAKE",
+  "config": {
+    "currentPeriod": {
+      "type": "USAGE_PERIOD_TYPE_WEEKLY",
+      "start": "2026-11-15T01:53:09.930537+00:00",
+      "end": "2026-11-22T01:53:09.930537+00:00"
+    },
+    "creditUsagePercent": 37.5,
+    "onDemandCap": {"val": 5000},
+    "onDemandUsed": {"val": 125},
+    "productUsage": [
+      {"product": "GrokBuild", "usagePercent": 30},
+      {"product": "GrokChat"},
+      {"product": "GrokImagine", "usagePercent": 7.5}
+    ],
+    "isUnifiedBillingUser": true,
+    "prepaidBalance": {"val": 250},
+    "billingPeriodStart": "2026-11-15T01:53:09.930537+00:00",
+    "billingPeriodEnd": "2026-11-22T01:53:09.930537+00:00",
+    "history": [{"totalUsed": {"val": 99999}, "email": "person@example.com"}]
+  }
+}
