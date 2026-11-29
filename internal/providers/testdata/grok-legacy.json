@@ -1,0 +1,11 @@
+{
+  "config": {
+    "monthlyLimit": {"val": "2000"},
+    "used": {"val": 500},
+    "onDemandCap": {"val": 0},
+    "onDemandUsed": {},
+    "prepaidBalance": {},
+    "billingPeriodStart": "2026-11-01T00:00:00Z",
+    "billingPeriodEnd": "2026-12-01T00:00:00Z"
+  }
+}

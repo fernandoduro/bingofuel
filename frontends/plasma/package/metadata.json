@@ -2,7 +2,7 @@
     "KPlugin": {
         "Id": "com.fernandoduro.bingofuel",
         "Name": "Bingo Fuel",
-        "Description": "Rings for how much AI quota and credit you have left: Claude, Codex, OpenRouter and JEV",
+        "Description": "Rings for how much AI quota and credit you have left: Claude, Codex, Cursor, Grok, OpenRouter and JEV",
         "Icon": "speedometer",
         "Authors": [
             {

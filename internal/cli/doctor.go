@@ -76,6 +76,12 @@ func cmdDoctor(_ []string) int {
 			} else {
 				ok("login", src)
 			}
+		case "grok":
+			if src, err := (providers.Grok{Cfg: cfg.Grok}).CredentialSource(); err != nil {
+				bad("login", err.Error())
+			} else {
+				ok("login", src)
+			}
 		case "openrouter":
 			keyLine("API key", "openrouter", cfg.OpenRouter.KeyEnv, ok, bad)
 		case "typesafe":

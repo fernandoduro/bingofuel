@@ -2,9 +2,11 @@ package engine
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/fernandoduro/bingofuel/internal/config"
 	"github.com/fernandoduro/bingofuel/internal/model"
 	"github.com/fernandoduro/bingofuel/internal/providers"
 )
@@ -151,6 +153,19 @@ func TestResetPassedForcesRefetch(t *testing.T) {
 	r.run()
 	if r.calls != 2 {
 		t.Errorf("a passed reset should refetch; calls=%d", r.calls)
+	}
+}
+
+func TestEnabledOrder(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.General.Order = []string{"typesafe"}
+	var ids []string
+	for _, p := range Enabled(cfg) {
+		ids = append(ids, p.ID())
+	}
+	got := strings.Join(ids, ",")
+	if got != "typesafe,claude,codex,cursor,grok,openrouter" {
+		t.Errorf("Enabled = %s", got)
 	}
 }
 

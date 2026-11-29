@@ -44,6 +44,7 @@ func setup() error {
 	_, claudeErr := (providers.Claude{Cfg: cfg.Claude}).CredentialSource()
 	_, codexErr := (providers.Codex{Cfg: cfg.Codex}).CredentialSource()
 	_, cursorErr := (providers.Cursor{Cfg: cfg.Cursor}).CredentialSource()
+	_, grokErr := (providers.Grok{Cfg: cfg.Grok}).CredentialSource()
 	_, orSrc, _ := secrets.Get("openrouter", cfg.OpenRouter.KeyEnv)
 	_, tsSrc, _ := secrets.Get("typesafe", cfg.TypeSafe.KeyEnv)
 	found := func(err error) string {
@@ -58,8 +59,8 @@ func setup() error {
 		}
 		return "key in " + describeSource(s)
 	}
-	intro := fmt.Sprintf("Detected on this machine:\n\n  Claude      login %s\n  Codex       login %s\n  Cursor      login %s\n  OpenRouter  %s\n  JEV         %s\n\nKeys are stored in your OS keyring and never printed.",
-		found(claudeErr), found(codexErr), found(cursorErr), keyFound(orSrc), keyFound(tsSrc))
+	intro := fmt.Sprintf("Detected on this machine:\n\n  Claude      login %s\n  Codex       login %s\n  Cursor      login %s\n  Grok        login %s\n  OpenRouter  %s\n  JEV         %s\n\nKeys are stored in your OS keyring and never printed.",
+		found(claudeErr), found(codexErr), found(cursorErr), found(grokErr), keyFound(orSrc), keyFound(tsSrc))
 
 	enabled := []string{}
 	if !cfg.Found {
@@ -72,6 +73,9 @@ func setup() error {
 		if cursorErr == nil || !errorIs(cursorErr, model.StatusNotConfigured) {
 			enabled = append(enabled, "cursor")
 		}
+		if grokErr == nil || !errorIs(grokErr, model.StatusNotConfigured) {
+			enabled = append(enabled, "grok")
+		}
 		if orSrc != secrets.SourceNone {
 			enabled = append(enabled, "openrouter")
 		}
@@ -79,7 +83,10 @@ func setup() error {
 			enabled = append(enabled, "typesafe")
 		}
 	} else {
-		for id, on := range map[string]bool{"claude": cfg.Claude.Enabled, "codex": cfg.Codex.Enabled, "cursor": cfg.Cursor.Enabled, "openrouter": cfg.OpenRouter.Enabled, "typesafe": cfg.TypeSafe.Enabled} {
+		for id, on := range map[string]bool{
+			"claude": cfg.Claude.Enabled, "codex": cfg.Codex.Enabled, "cursor": cfg.Cursor.Enabled,
+			"grok": cfg.Grok.Enabled, "openrouter": cfg.OpenRouter.Enabled, "typesafe": cfg.TypeSafe.Enabled,
+		} {
 			if on {
 				enabled = append(enabled, id)
 			}
@@ -94,6 +101,7 @@ func setup() error {
 					huh.NewOption("Claude (subscription limits)", "claude"),
 					huh.NewOption("Codex (subscription limits)", "codex"),
 					huh.NewOption("Cursor (monthly plan usage)", "cursor"),
+					huh.NewOption("Grok (subscription limits)", "grok"),
 					huh.NewOption("OpenRouter (prepaid credits)", "openrouter"),
 					huh.NewOption("JEV by TypeSafe (prepaid credits, estimated)", "typesafe"),
 				).Value(&enabled),
@@ -105,7 +113,10 @@ func setup() error {
 	for _, id := range enabled {
 		on[id] = true
 	}
-	cfg.Claude.Enabled, cfg.Codex.Enabled, cfg.Cursor.Enabled, cfg.OpenRouter.Enabled, cfg.TypeSafe.Enabled = on["claude"], on["codex"], on["cursor"], on["openrouter"], on["typesafe"]
+	cfg.Claude.Enabled, cfg.Codex.Enabled, cfg.Cursor.Enabled, cfg.Grok.Enabled, cfg.OpenRouter.Enabled, cfg.TypeSafe.Enabled = on["claude"], on["codex"], on["cursor"], on["grok"], on["openrouter"], on["typesafe"]
+	if on["grok"] {
+		cfg.General.Order = placeProvider(cfg.General.Order, "grok", "cursor")
+	}
 
 	// 2. Per-provider details.
 	if on["claude"] {
@@ -160,6 +171,25 @@ func setup() error {
 		}
 		cfg.Cursor.Meters = meters
 	}
+	if on["grok"] {
+		all := len(cfg.Grok.Meters) == 0
+		if err := huh.NewConfirm().Title("Show every window Grok reports as a ring?").
+			Description("Usually one shared Weekly pool. There is no separate session window. Choose No to pick.").Value(&all).Run(); err != nil {
+			return err
+		}
+		if all {
+			cfg.Grok.Meters = nil
+		} else {
+			meters := cfg.Grok.Meters
+			if err := huh.NewMultiSelect[string]().Title("Grok rings").Options(
+				huh.NewOption("Weekly", "weekly"),
+				huh.NewOption("Monthly", "monthly"),
+			).Value(&meters).Validate(atLeastOne).Run(); err != nil {
+				return err
+			}
+			cfg.Grok.Meters = meters
+		}
+	}
 	if on["openrouter"] {
 		if err := setupKey("openrouter", "OpenRouter", cfg.OpenRouter.KeyEnv, orSrc, func(ctx context.Context, key string) (string, error) {
 			g, err := providers.OpenRouter{Cfg: cfg.OpenRouter, Key: key}.Fetch(ctx, time.Now())
@@ -196,7 +226,7 @@ func setup() error {
 		return err
 	}
 	if e, err := engine.New(cfg); err == nil {
-		for _, id := range []string{"claude", "codex", "cursor", "openrouter"} {
+		for _, id := range []string{"claude", "codex", "cursor", "grok", "openrouter"} {
 			e.Invalidate(id) // a new selection or key should show at once
 		}
 	}
@@ -210,6 +240,28 @@ func setup() error {
 	renderStatus(os.Stdout, out, time.Now(), isTerminal(os.Stdout) && os.Getenv("NO_COLOR") == "")
 	fmt.Println("\nColours, thresholds and layout are in the widget's own settings. `bingofuel doctor` checks everything again.")
 	return nil
+}
+
+// placeProvider inserts id after `after` when the order does not already list it.
+func placeProvider(order []string, id, after string) []string {
+	for _, x := range order {
+		if x == id {
+			return order
+		}
+	}
+	out := make([]string, 0, len(order)+1)
+	placed := false
+	for _, x := range order {
+		out = append(out, x)
+		if x == after {
+			out = append(out, id)
+			placed = true
+		}
+	}
+	if !placed {
+		out = append(out, id)
+	}
+	return out
 }
 
 // An empty selection means "every meter", so the wizard asks for one or more.

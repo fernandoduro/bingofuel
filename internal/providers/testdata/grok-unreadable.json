@@ -1,0 +1,11 @@
+{
+  "subscription_tier": "person@example.com",
+  "config": {
+    "creditUsagePercent": "lots",
+    "currentPeriod": {"type": "USAGE_PERIOD_TYPE_WEEKLY", "end": "not-a-time"},
+    "used": {"val": -5},
+    "monthlyLimit": {"val": 100},
+    "productUsage": [{"product": "GrokBuild", "usagePercent": 140}],
+    "history": [{"user_id": "user-FAKE"}]
+  }
+}
