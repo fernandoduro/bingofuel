@@ -227,11 +227,11 @@ func (c Cursor) login(ctx context.Context, now time.Time) (string, string, error
 		}
 		return "WorkosCursorSessionToken=" + userID + "%3A%3A" + tok, cd.name, nil
 	}
-	if expired != "" {
-		return "", expired, errf(model.StatusAuthExpired, "Cursor login expired: open Cursor to sign in again")
-	}
 	if firstErr != nil {
 		return "", "", firstErr
+	}
+	if expired != "" {
+		return "", expired, errf(model.StatusAuthExpired, "Cursor login expired: open Cursor to sign in again")
 	}
 	return "", "", errf(model.StatusNotConfigured, "no Cursor login found in %s or %s", c.db(), c.agentAuth())
 }

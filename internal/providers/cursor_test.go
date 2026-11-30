@@ -93,6 +93,12 @@ func TestCursorToken(t *testing.T) {
 		t.Errorf("agent fallback: cookie=%q err=%v", cookie, err)
 	}
 
+	stubCursorDB(t, "", errf(model.StatusStale, "could not read the database"))
+	os.WriteFile(c.AgentAuth, []byte(`{"accessToken":"`+expired+`"}`), 0o600)
+	if _, _, err := c.login(context.Background(), now); !errorStatus(err, model.StatusStale) {
+		t.Errorf("app error with an expired agent token: err = %v, want the app's error", err)
+	}
+
 	stubCursorDB(t, cursorTok+"\n", nil)
 	os.Remove(c.AgentAuth)
 	if cookie, _, err := c.login(context.Background(), now); err != nil || !strings.HasPrefix(cookie, "WorkosCursorSessionToken=user_ABC123%3A%3A") {
