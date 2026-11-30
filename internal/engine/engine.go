@@ -63,6 +63,9 @@ func Enabled(cfg config.Config) []providers.Provider {
 	if cfg.Grok.Enabled {
 		all["grok"] = providers.Grok{Cfg: cfg.Grok}
 	}
+	if cfg.Antigravity.Enabled {
+		all["antigravity"] = providers.Antigravity{Cfg: cfg.Antigravity}
+	}
 	if cfg.OpenRouter.Enabled {
 		all["openrouter"] = providers.OpenRouter{Cfg: cfg.OpenRouter}
 	}
@@ -76,7 +79,7 @@ func Enabled(cfg config.Config) []providers.Provider {
 			delete(all, id)
 		}
 	}
-	for _, id := range []string{"claude", "codex", "cursor", "grok", "openrouter", "typesafe"} {
+	for _, id := range []string{"claude", "codex", "cursor", "grok", "antigravity", "openrouter", "typesafe"} {
 		if p, ok := all[id]; ok {
 			out = append(out, p)
 		}
