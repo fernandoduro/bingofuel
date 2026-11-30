@@ -175,6 +175,35 @@ func (c Cursor) CredentialSource() (string, error) {
 	return src, err
 }
 
+// DetectLogin reports whether a login is stored, without decrypting it.
+func (c Cursor) DetectLogin(ctx context.Context) error {
+	v, err := cursorDBQuery(ctx, c.db(), cursorTokenKey)
+	if v != "" || c.agentToken() != "" {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return c.noLogin()
+}
+
+// agentToken reads cursor-agent's token; empty when there is none.
+func (c Cursor) agentToken() string {
+	data, err := os.ReadFile(c.agentAuth())
+	if err != nil {
+		return ""
+	}
+	var a struct {
+		AccessToken string `json:"accessToken"`
+	}
+	_ = json.Unmarshal(data, &a)
+	return a.AccessToken
+}
+
+func (c Cursor) noLogin() error {
+	return errf(model.StatusNotConfigured, "no Cursor login found in %s or %s", c.db(), c.agentAuth())
+}
+
 // login returns the cookie cursor.com expects, built from the first usable
 // token: the Cursor app's, then cursor-agent's. Neither is ever refreshed.
 func (c Cursor) login(ctx context.Context, now time.Time) (string, string, error) {
@@ -190,17 +219,7 @@ func (c Cursor) login(ctx context.Context, now time.Time) (string, string, error
 			}
 			return decryptCursorToken(ctx, v)
 		}},
-		{c.agentAuth(), func() (string, error) {
-			data, err := os.ReadFile(c.agentAuth())
-			if err != nil {
-				return "", nil
-			}
-			var a struct {
-				AccessToken string `json:"accessToken"`
-			}
-			_ = json.Unmarshal(data, &a)
-			return a.AccessToken, nil
-		}},
+		{c.agentAuth(), func() (string, error) { return c.agentToken(), nil }},
 	}
 	var expired string
 	var firstErr error
@@ -233,7 +252,7 @@ func (c Cursor) login(ctx context.Context, now time.Time) (string, string, error
 	if expired != "" {
 		return "", expired, errf(model.StatusAuthExpired, "Cursor login expired: open Cursor to sign in again")
 	}
-	return "", "", errf(model.StatusNotConfigured, "no Cursor login found in %s or %s", c.db(), c.agentAuth())
+	return "", "", c.noLogin()
 }
 
 // jwtClaims decodes the payload without verifying the signature.

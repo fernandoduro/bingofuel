@@ -2,10 +2,13 @@ package cli
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/fernandoduro/bingofuel/internal/config"
 	"github.com/fernandoduro/bingofuel/internal/model"
 )
 
@@ -61,5 +64,41 @@ func TestRenderStatus(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Errorf("status output missing %q:\n%s", want, s)
 		}
+	}
+}
+
+func TestSetupDetectsCursorWithoutTheKeyring(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"sqlite3":       `: >"${0%/*}/db-read"; echo cursor-safe-storage:v1:djExAAAAAAAAAAAAAAAAAAAAAA==`,
+		"kwallet-query": `: >"${0%/*}/keyring-read"; echo pw`,
+		"secret-tool":   `: >"${0%/*}/keyring-read"; echo pw`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	cfg := config.Defaults()
+	cfg.Cursor.DB = filepath.Join(dir, "state.vscdb")
+	if err := os.WriteFile(cfg.Cursor.DB, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	read := func(marker string) bool {
+		_, err := os.Stat(filepath.Join(dir, marker))
+		return err == nil
+	}
+
+	cfg.Found, cfg.Cursor.Enabled = true, false
+	if got := detectCursor(cfg); got != errNotChecked || read("db-read") {
+		t.Errorf("disabled: err %v, database read %v", got, read("db-read"))
+	}
+	cfg.Cursor.Enabled = true
+	if err := detectCursor(cfg); err != nil || !read("db-read") {
+		t.Errorf("enabled: err %v", err)
+	}
+	if read("keyring-read") {
+		t.Error("detection read the keyring")
 	}
 }
