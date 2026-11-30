@@ -8,13 +8,16 @@ import (
 	"crypto/pbkdf2"
 	"crypto/sha1"
 	"encoding/base64"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fernandoduro/bingofuel/internal/config"
 	"github.com/fernandoduro/bingofuel/internal/model"
@@ -257,5 +260,59 @@ func TestCursorDBQueryArgs(t *testing.T) {
 		"|SELECT value FROM ItemTable WHERE key = 'cursorAuth/accessToken'|"
 	if string(argv) != want {
 		t.Errorf("argv = %q, want %q", argv, want)
+	}
+}
+
+func TestCursorDBQuerySQLite(t *testing.T) {
+	bin, err := exec.LookPath("sqlite3")
+	if err != nil {
+		t.Skip("sqlite3 not installed")
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	db := Cursor{}.db()
+	if err := os.MkdirAll(filepath.Dir(db), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "Cursor/User/globalStorage/state.vscdb"); db != want {
+		t.Fatalf("default db = %s, want %s", db, want)
+	}
+	sql := "CREATE TABLE ItemTable(key TEXT, value BLOB); INSERT INTO ItemTable VALUES('cursorAuth/accessToken', 'a.b.c')"
+	if out, err := exec.Command(bin, db, sql).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if v, err := cursorDBQuery(context.Background(), db, cursorTokenKey); v != "a.b.c" || err != nil {
+		t.Errorf("query = %q %v", v, err)
+	}
+}
+
+func TestSafeStoragePasswordArgs(t *testing.T) {
+	record := `echo "${0##*/} $*" >>"${0%/*}/argv"; exit 1`
+	dir := stubTools(t, map[string]string{"kwallet-query": record, "secret-tool": record})
+	_, _ = safeStoragePassword(context.Background())
+	argv, _ := os.ReadFile(filepath.Join(dir, "argv"))
+	const st = "secret-tool lookup xdg:schema chrome_libsecret_os_crypt_password_v2 application "
+	want := "kwallet-query -r Chromium Safe Storage -f Chromium Keys kdewallet\n" + st + "cursor\n" + st + "Cursor\n"
+	if string(argv) != want {
+		t.Errorf("argv = %q, want %q", argv, want)
+	}
+}
+
+func TestCursorTokenNearExpiry(t *testing.T) {
+	stubCursorDB(t, claimsJWT(fmt.Sprintf(`{"sub":"a|u","exp":%d}`, now.Add(30*time.Second).Unix())), nil)
+	c := Cursor{AgentAuth: filepath.Join(t.TempDir(), "none.json")}
+	if _, _, err := c.login(context.Background(), now); !errorStatus(err, model.StatusAuthExpired) {
+		t.Errorf("token expiring in 30s: err = %v, want auth_expired", err)
+	}
+}
+
+func TestCursorRejectsBadPadding(t *testing.T) {
+	key, _ := pbkdf2.Key(sha1.New, safeStorageFallbackPassword, []byte("saltysalt"), 1, 16)
+	block, _ := aes.NewCipher(key)
+	plain := []byte("fifteen-bytes-x\x03fifteen-bytes-\x01\x02")
+	out := make([]byte, len(plain))
+	cipher.NewCBCEncrypter(block, bytes.Repeat([]byte(" "), aes.BlockSize)).CryptBlocks(out, plain)
+	v := cursorSafePrefix + base64.StdEncoding.EncodeToString(append([]byte("v10"), out...))
+	if got, err := decryptCursorToken(context.Background(), v); !errorStatus(err, model.StatusNotConfigured) {
+		t.Errorf("inconsistent padding: got %q err %v", got, err)
 	}
 }

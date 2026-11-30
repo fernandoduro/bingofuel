@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -191,5 +192,23 @@ func TestCursorCentsOnlyPlanGetsARing(t *testing.T) {
 		if len(g.Meters) != 1 || g.Meters[0].ID != "total" || !g.Meters[0].Show {
 			t.Errorf("%s: status %s meters %+v, want the total ring shown", run, g.Status, g.Meters)
 		}
+	}
+}
+
+func TestConfigWithoutCursorSectionEnablesIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[general]\norder = [\"codex\", \"claude\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.LoadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, p := range Enabled(cfg) {
+		ids = append(ids, p.ID())
+	}
+	if want := "codex claude cursor openrouter typesafe"; strings.Join(ids, " ") != want {
+		t.Errorf("enabled = %v, want %s", ids, want)
 	}
 }
