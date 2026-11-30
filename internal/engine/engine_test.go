@@ -164,7 +164,7 @@ func TestEnabledOrder(t *testing.T) {
 		ids = append(ids, p.ID())
 	}
 	got := strings.Join(ids, ",")
-	if got != "typesafe,claude,codex,cursor,grok,openrouter" {
+	if got != "typesafe,claude,codex,cursor,grok,antigravity,openrouter" {
 		t.Errorf("Enabled = %s", got)
 	}
 }

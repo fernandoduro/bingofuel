@@ -82,6 +82,12 @@ func cmdDoctor(_ []string) int {
 			} else {
 				ok("login", src)
 			}
+		case "antigravity":
+			if src, err := (providers.Antigravity{Cfg: cfg.Antigravity}).CredentialSource(); err != nil {
+				bad("backend", err.Error())
+			} else {
+				ok("backend", src)
+			}
 		case "openrouter":
 			keyLine("API key", "openrouter", cfg.OpenRouter.KeyEnv, ok, bad)
 		case "typesafe":

@@ -28,6 +28,7 @@ PlasmoidItem {
             codex: root.cfg.colorCodex,
             cursor: root.cfg.colorCursor,
             grok: root.cfg.colorGrok,
+            antigravity: root.cfg.colorAntigravity,
             openrouter: root.cfg.colorOpenrouter,
             typesafe: root.cfg.colorTypesafe
         })
