@@ -197,3 +197,40 @@ func TestCursorDefaultRingsArePools(t *testing.T) {
 		t.Errorf("default rings = %+v, want auto and api only (total blends them)", meters)
 	}
 }
+
+// stubTools puts shell scripts, and nothing else, on PATH.
+func stubTools(t *testing.T, scripts map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, body := range scripts {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
+	return dir
+}
+
+func TestSafeStoragePasswordFailures(t *testing.T) {
+	const kwMissing, stMissing = "echo 'Failed to read entry'; exit 4", "exit 1"
+	for name, tc := range map[string]struct {
+		tools map[string]string
+		want  model.Status
+	}{
+		"no tool":                {nil, model.StatusNotConfigured},
+		"no entry anywhere":      {map[string]string{"kwallet-query": kwMissing, "secret-tool": stMissing}, model.StatusNotConfigured},
+		"empty answer":           {map[string]string{"secret-tool": "exit 0"}, model.StatusNotConfigured},
+		"wallet unavailable":     {map[string]string{"kwallet-query": "exit 1"}, model.StatusStale},
+		"secret service failing": {map[string]string{"secret-tool": "echo 'no bus' >&2; exit 1"}, model.StatusStale},
+		"wallet fails, no entry": {map[string]string{"kwallet-query": "exit 1", "secret-tool": stMissing}, model.StatusStale},
+	} {
+		stubTools(t, tc.tools)
+		if pw, err := safeStoragePassword(context.Background()); pw != "" || !errorStatus(err, tc.want) {
+			t.Errorf("%s: pw %q err %v, want %s", name, pw, err, tc.want)
+		}
+	}
+	stubTools(t, map[string]string{"kwallet-query": "exit 1", "secret-tool": "echo pw"})
+	if pw, err := safeStoragePassword(context.Background()); pw != "pw" || err != nil {
+		t.Errorf("fallback after a failing wallet: pw %q err %v", pw, err)
+	}
+}

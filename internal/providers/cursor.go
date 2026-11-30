@@ -30,6 +30,9 @@ const (
 	cursorSafePrefix = "cursor-safe-storage:v1:"
 	// Electron's fixed key for "v10" blobs when no keyring was available.
 	safeStorageFallbackPassword = "peanuts"
+	// Exit codes the keyring tools use for an entry that does not exist.
+	kwalletNoEntryExit    = 4
+	secretToolNoEntryExit = 1
 )
 
 type Cursor struct {
@@ -92,6 +95,7 @@ var safeStoragePassword = func(ctx context.Context) (string, error) {
 		{"secret-tool", "lookup", "xdg:schema", "chrome_libsecret_os_crypt_password_v2", "application", "cursor"},
 		{"secret-tool", "lookup", "xdg:schema", "chrome_libsecret_os_crypt_password_v2", "application", "Cursor"},
 	}
+	failed := false
 	for _, c := range cmds {
 		bin, err := exec.LookPath(c[0])
 		if err != nil {
@@ -101,8 +105,26 @@ var safeStoragePassword = func(ctx context.Context) (string, error) {
 		if pw := strings.TrimRight(string(out), "\n"); err == nil && pw != "" {
 			return pw, nil
 		}
+		if err != nil && !noKeyringEntry(c[0], out, err) {
+			failed = true
+		}
+	}
+	if failed {
+		return "", errf(model.StatusStale, "could not read Cursor's key from KWallet or the Secret Service")
 	}
 	return "", errf(model.StatusNotConfigured, "Cursor's login is encrypted and its key was not found in KWallet or the Secret Service")
+}
+
+func noKeyringEntry(tool string, out []byte, err error) bool {
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) {
+		return false
+	}
+	if tool == "kwallet-query" {
+		return ee.ExitCode() == kwalletNoEntryExit
+	}
+	// secret-tool also exits 1 on failures, but then explains them on stderr.
+	return ee.ExitCode() == secretToolNoEntryExit && len(out) == 0 && len(ee.Stderr) == 0
 }
 
 // decryptCursorToken returns the plain JWT. Electron safeStorage on Linux:
