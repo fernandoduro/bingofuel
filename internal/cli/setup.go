@@ -150,7 +150,7 @@ func setup() error {
 			meters = []string{"auto", "api"}
 		}
 		if err := huh.NewMultiSelect[string]().Title("Cursor rings").
-			Description("Auto and API are separate pools, each with its own cap. Monthly blends them; pick it on team plans that report no pools.").
+			Description("Auto and API are separate pools, each with its own cap. Monthly blends them, and is shown anyway on plans that report no pools.").
 			Options(
 				huh.NewOption("Auto + Composer", "auto"),
 				huh.NewOption("API models", "api"),

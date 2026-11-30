@@ -2,9 +2,15 @@ package engine
 
 import (
 	"context"
+	"encoding/base64"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/fernandoduro/bingofuel/internal/config"
 	"github.com/fernandoduro/bingofuel/internal/model"
 	"github.com/fernandoduro/bingofuel/internal/providers"
 )
@@ -160,5 +166,30 @@ func TestFirstFailureHasNoFigures(t *testing.T) {
 	g := r.run()
 	if g.Status != model.StatusAuthExpired || len(g.Meters) != 0 || g.Meters == nil {
 		t.Errorf("first failure: %+v (meters must be an empty list, not null)", g)
+	}
+}
+
+func TestCursorCentsOnlyPlanGetsARing(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"membershipType":"enterprise","individualUsage":{"overall":{"used":7384,"limit":10000}}}`))
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	auth := filepath.Join(dir, "auth.json")
+	enc := base64.RawURLEncoding.EncodeToString
+	tok := enc([]byte(`{}`)) + "." + enc([]byte(`{"sub":"auth0|user_1"}`)) + ".sig"
+	if err := os.WriteFile(auth, []byte(`{"accessToken":"`+tok+`"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Defaults().Cursor
+	cfg.DB = filepath.Join(dir, "none.vscdb")
+	e := &Engine{CacheDir: dir, MaxAge: time.Minute, Now: time.Now,
+		Providers: []providers.Provider{providers.Cursor{Cfg: cfg, AgentAuth: auth, URL: srv.URL}}}
+
+	for _, run := range []string{"fetched", "cached"} {
+		g := e.Run(context.Background()).Groups[0]
+		if len(g.Meters) != 1 || g.Meters[0].ID != "total" || !g.Meters[0].Show {
+			t.Errorf("%s: status %s meters %+v, want the total ring shown", run, g.Status, g.Meters)
+		}
 	}
 }
