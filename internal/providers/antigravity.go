@@ -244,7 +244,7 @@ func parseAntigravityCLI(body []byte) []model.Meter {
 		default:
 			window = slug(label)
 		}
-		out = append(out, model.Meter{ID: slug(group) + "_" + window, Kind: model.KindWindow, Label: group + " " + label, Percent: clampPct(100 - remaining), ResetsAt: reset})
+		out = append(out, model.Meter{ID: slug(group) + "_" + window, Kind: model.KindWindow, Label: antigravityMeterLabel(group, window), Percent: clampPct(100 - remaining), ResetsAt: reset})
 	}
 	return out
 }
@@ -287,14 +287,27 @@ func parseAntigravitySummary(body []byte) []model.Meter {
 			if window == "" {
 				continue
 			}
-			label := group.DisplayName + " " + b.DisplayName
-			if b.DisplayName == "" {
-				label = group.DisplayName + " " + titleWords(window)
-			}
-			out = append(out, model.Meter{ID: name + "_" + window, Kind: model.KindWindow, Label: label, Percent: clampPct((1 - *b.RemainingFraction) * 100), ResetsAt: parseTime(b.ResetTime)})
+			out = append(out, model.Meter{ID: name + "_" + window, Kind: model.KindWindow, Label: antigravityMeterLabel(group.DisplayName, window), Percent: clampPct((1 - *b.RemainingFraction) * 100), ResetsAt: parseTime(b.ResetTime)})
 		}
 	}
 	return out
+}
+
+func antigravityMeterLabel(group, window string) string {
+	name := group
+	switch slug(group) {
+	case "gemini_models":
+		name = "Gemini"
+	case "claude_and_gpt_models":
+		name = "Others"
+	}
+	if window == "weekly" {
+		return name
+	}
+	if window == "session" {
+		return name + " 5h"
+	}
+	return name + " " + titleWords(window)
 }
 
 func parseAntigravityModels(body []byte) []model.Meter {
