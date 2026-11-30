@@ -234,3 +234,22 @@ func TestSafeStoragePasswordFailures(t *testing.T) {
 		t.Errorf("fallback after a failing wallet: pw %q err %v", pw, err)
 	}
 }
+
+// sqlite3 finds ~/.sqliterc through the passwd entry, so a test cannot plant
+// one; the argv is what keeps it out.
+func TestCursorDBQueryArgs(t *testing.T) {
+	dir := stubTools(t, map[string]string{"sqlite3": `printf '%s|' "$@" >"${0%/*}/argv"; echo tok`})
+	db := filepath.Join(dir, "state.vscdb")
+	if err := os.WriteFile(db, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := cursorDBQuery(context.Background(), db, cursorTokenKey); v != "tok" || err != nil {
+		t.Fatalf("query: %q %v", v, err)
+	}
+	argv, _ := os.ReadFile(filepath.Join(dir, "argv"))
+	want := "-init|/dev/null|-list|-readonly|-batch|-noheader|-cmd|.timeout 2000|" + db +
+		"|SELECT value FROM ItemTable WHERE key = 'cursorAuth/accessToken'|"
+	if string(argv) != want {
+		t.Errorf("argv = %q, want %q", argv, want)
+	}
+}

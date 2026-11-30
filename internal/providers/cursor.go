@@ -77,7 +77,9 @@ var cursorDBQuery = func(ctx context.Context, db, key string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, "-readonly", "-batch", "-noheader", db,
+	// -init and -list keep ~/.sqliterc from reshaping the output.
+	out, err := exec.CommandContext(ctx, bin, "-init", "/dev/null", "-list", "-readonly", "-batch", "-noheader",
+		"-cmd", ".timeout 2000", db,
 		"SELECT value FROM ItemTable WHERE key = '"+key+"'").Output()
 	if err != nil {
 		return "", errf(model.StatusStale, "could not read %s", db)
