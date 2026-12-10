@@ -43,13 +43,16 @@ func setup() error {
 	// 1. Detect.
 	_, claudeErr := (providers.Claude{Cfg: cfg.Claude}).CredentialSource()
 	_, codexErr := (providers.Codex{Cfg: cfg.Codex}).CredentialSource()
-	_, cursorErr := (providers.Cursor{Cfg: cfg.Cursor}).CredentialSource()
+	cursorErr := detectCursor(cfg)
 	_, grokErr := (providers.Grok{Cfg: cfg.Grok}).CredentialSource()
 	_, orSrc, _ := secrets.Get("openrouter", cfg.OpenRouter.KeyEnv)
 	_, tsSrc, _ := secrets.Get("typesafe", cfg.TypeSafe.KeyEnv)
 	found := func(err error) string {
 		if err == nil {
 			return "found"
+		}
+		if errors.Is(err, errNotChecked) {
+			return "not checked (disabled)"
 		}
 		return "not found"
 	}
@@ -161,7 +164,7 @@ func setup() error {
 			meters = []string{"auto", "api"}
 		}
 		if err := huh.NewMultiSelect[string]().Title("Cursor rings").
-			Description("Auto and API are separate pools, each with its own cap. Monthly blends them; pick it on team plans that report no pools.").
+			Description("Auto and API are separate pools, each with its own cap. Monthly blends them, and is shown anyway on plans that report no pools.").
 			Options(
 				huh.NewOption("Auto + Composer", "auto"),
 				huh.NewOption("API models", "api"),
@@ -275,6 +278,17 @@ func atLeastOne(v []string) error {
 func errorIs(err error, s model.Status) bool {
 	st, _ := providers.StatusOf(err)
 	return st == s
+}
+
+var errNotChecked = errors.New("not checked")
+
+// detectCursor never decrypts: that reads a keyring key other apps share, and
+// the user has not picked providers yet.
+func detectCursor(cfg config.Config) error {
+	if cfg.Found && !cfg.Cursor.Enabled {
+		return errNotChecked
+	}
+	return (providers.Cursor{Cfg: cfg.Cursor}).DetectLogin(context.Background())
 }
 
 var errKeySkipped = errors.New("key not stored")
