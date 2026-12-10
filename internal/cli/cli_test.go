@@ -25,6 +25,21 @@ func TestParseUSD(t *testing.T) {
 	}
 }
 
+func TestPlaceProvider(t *testing.T) {
+	order := []string{"claude", "codex", "cursor", "openrouter", "typesafe"}
+	got := placeProvider(order, "grok", "cursor")
+	if strings.Join(got, ",") != "claude,codex,cursor,grok,openrouter,typesafe" {
+		t.Errorf("insert = %v", got)
+	}
+	again := placeProvider(got, "grok", "codex")
+	if strings.Join(again, ",") != strings.Join(got, ",") {
+		t.Errorf("second insert changed the order: %v", again)
+	}
+	if strings.Join(placeProvider(nil, "grok", "codex"), ",") != "grok" {
+		t.Error("missing anchor should append")
+	}
+}
+
 func TestRingSelectionRequiresOne(t *testing.T) {
 	if atLeastOne(nil) == nil {
 		t.Error("empty selection accepted")

@@ -21,6 +21,7 @@ type Config struct {
 	Claude     Claude     `toml:"claude"`
 	Codex      Codex      `toml:"codex"`
 	Cursor     Cursor     `toml:"cursor"`
+	Grok       Grok       `toml:"grok"`
 	OpenRouter OpenRouter `toml:"openrouter"`
 	TypeSafe   TypeSafe   `toml:"typesafe"`
 
@@ -61,6 +62,13 @@ type Cursor struct {
 	Meters []string `toml:"meters"`
 }
 
+type Grok struct {
+	Enabled bool `toml:"enabled"`
+	// Home is the Grok CLI folder. Empty: $GROK_HOME, then ~/.grok.
+	Home   string   `toml:"home"`
+	Meters []string `toml:"meters"` // empty: every reported window
+}
+
 type OpenRouter struct {
 	Enabled bool `toml:"enabled"`
 	// KeyEnv is an environment variable consulted after the keyring and file.
@@ -77,10 +85,11 @@ type TypeSafe struct {
 
 func Defaults() Config {
 	return Config{
-		General:    General{MaxAgeSeconds: 300, Order: []string{"claude", "codex", "cursor", "openrouter", "typesafe"}},
+		General:    General{MaxAgeSeconds: 300, Order: []string{"claude", "codex", "cursor", "grok", "openrouter", "typesafe"}},
 		Claude:     Claude{Enabled: true, Meters: []string{"session", "weekly"}},
 		Codex:      Codex{Enabled: true},
 		Cursor:     Cursor{Enabled: true, Meters: []string{"auto", "api"}},
+		Grok:       Grok{Enabled: true},
 		OpenRouter: OpenRouter{Enabled: true, KeyEnv: "OPENROUTER_API_KEY"},
 		TypeSafe:   TypeSafe{Enabled: true, KeyEnv: "TYPESAFE_API_KEY", PricePerMTok: 0.042},
 	}

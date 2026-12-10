@@ -1,6 +1,6 @@
 # Bingo Fuel
 
-In aviation, *bingo fuel* is the fuel level at which a pilot has to turn for home or won't make it back. Bingo Fuel is the same warning for AI work: rings on your desktop that show how much of your Claude, Codex and Cursor plan limits you've used, and how much prepaid OpenRouter and JEV credit is left, before you start a task you can't finish.
+In aviation, *bingo fuel* is the fuel level at which a pilot has to turn for home or won't make it back. Bingo Fuel is the same warning for AI work: rings on your desktop that show how much of your Claude, Codex, Cursor and Grok plan limits you've used, and how much prepaid OpenRouter and JEV credit is left, before you start a task you can't finish.
 
 ![Bingo Fuel rings on the desktop](docs/screenshots/rings.png)
 
@@ -10,7 +10,7 @@ Single-row layout, and the popup with every limit, exact reset times and the JEV
 
 <img src="docs/screenshots/popup.png" alt="Popup" width="424">
 
-- **Quota rings** (Claude, Codex, Cursor) show the share of the window used, its name and the time until it resets. Past the warning threshold the arc and the name take the warning colour.
+- **Quota rings** (Claude, Codex, Cursor, Grok) show the share of the window used, its name and the time until it resets. Past the warning threshold the arc and the name take the warning colour.
 - **Credit rings** (OpenRouter, JEV) fill with the share of the credit spent, and show only what's left.
 - One poll cycle for every provider, with a cache: a 5-minute floor between calls, the last figures held for 30 minutes after a rate limit, and a refetch when a window resets.
 - Failures never show as 0%. A provider whose data is old or whose login expired is dimmed, with the reason on hover.
@@ -22,10 +22,11 @@ Single-row layout, and the popup with every limit, exact reset times and the JEV
 | Claude | `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR`); `GET api.anthropic.com/api/oauth/usage` | The same usage endpoint Claude Code's `/usage` reads. Undocumented. |
 | Codex | `~/.codex/auth.json` (or `$CODEX_HOME`); `GET chatgpt.com/backend-api/wham/usage` | Undocumented. Needs a ChatGPT login, not API-key mode. |
 | Cursor | Cursor's `state.vscdb` (`cursorAuth/accessToken`, read with the `sqlite3` CLI), then cursor-agent's `auth.json`; `GET cursor.com/api/usage-summary` | Undocumented; the dashboard's own endpoint. Cursor 3.x encrypts the token with Electron safeStorage: on Linux the key is read from KWallet (`Chromium Keys`) or, untested so far, the Secret Service; it is used in memory and never stored. macOS encrypted tokens are not supported yet. That key is shared by every Chromium-based app on the desktop. Cursor is on by default, including for configs written before it was added; set `enabled = false` under `[cursor]` in `config.toml`, or deselect it in `bingofuel setup`, to stop the lookup. |
+| Grok | `~/.grok/auth.json` (or `$GROK_HOME`); `GET cli-chat-proxy.grok.com/v1/billing?format=credits` | The same billing call the Grok CLI's `/usage` panel reads. Undocumented. Needs a grok.com login (`grok login`), not API-key mode. One shared weekly or monthly pool; no separate session window. Grok used inside Cursor draws on the Cursor pools instead, and is not copied here. |
 | OpenRouter | API key; `GET /api/v1/credits` and `/api/v1/key` | Documented. |
 | JEV (TypeSafe) | A balance you type in; JEV calls found in local usage logs | No documented API balance endpoint has been found; this figure is calculated locally, with that distinction explained in the tooltip and popup. |
 
-- **Read-only.** It never refreshes or rewrites another tool's login: refresh tokens rotate, and refreshing behind the CLI's back can log it out. An expired login shows "run claude to refresh it" (or "open Cursor to sign in again").
+- **Read-only.** It never refreshes or rewrites another tool's login: refresh tokens rotate, and refreshing behind the CLI's back can log it out. An expired login shows "run claude to refresh it", "run grok to refresh it", or "open Cursor to sign in again".
 - **No usage quota spent.** These endpoints report usage; they don't call a model.
 - **Nothing leaves the machine** except those requests. API keys go in the OS keyring (Secret Service, macOS Keychain, Windows Credential Manager), or a 0600 file when no keyring is reachable.
 - **Allow-listed output.** Provider payloads carry personal fields (Codex includes your email and account ids); only usage figures reach the cache and the widget.
@@ -52,6 +53,17 @@ bingofuel doctor                           check every provider and explain prob
 bingofuel jev balance <USD>                record the TypeSafe balance after a top-up
 bingofuel secret set <openrouter|typesafe> store a key read from stdin
 ```
+
+## Grok
+
+The ring is the shared grok.com usage pool (SuperGrok and the other consumer tiers), not the xAI API team's prepaid balance. Grok models used from inside Cursor draw on the Cursor Auto and API pools. Those stay on the Cursor ring; this provider does not read them again.
+
+1. Install the [Grok CLI](https://github.com/xai-org/grok-build) and sign in with `grok login`, or `grok login --device-auth` on a machine without a browser. That writes `~/.grok/auth.json`.
+2. Run `bingofuel setup` and enable Grok if a config already exists.
+3. `grok login --api-key` and `XAI_API_KEY` are a different product. They have no subscription window, and Bingo Fuel will not spend them on a model call to invent one.
+4. When the login expires, run `grok` so the CLI can refresh it. Bingo Fuel never refreshes or rewrites that file.
+
+The billing call is the one the CLI's `/usage` panel makes. A usage period with no `creditUsagePercent` is 0% used: proto3 leaves a zero out, and the CLI's own billing code (`credit_balance_from_config`) maps that absence to 0. A response with no period is a failure, not 0%. The endpoint is not a docs.x.ai contract. The popup's "by product" line is a breakdown of that one pool, not a separate limit per product.
 
 ## JEV balance
 

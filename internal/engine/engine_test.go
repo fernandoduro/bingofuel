@@ -161,6 +161,19 @@ func TestResetPassedForcesRefetch(t *testing.T) {
 	}
 }
 
+func TestEnabledOrder(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.General.Order = []string{"typesafe"}
+	var ids []string
+	for _, p := range Enabled(cfg) {
+		ids = append(ids, p.ID())
+	}
+	got := strings.Join(ids, ",")
+	if got != "typesafe,claude,codex,cursor,grok,openrouter" {
+		t.Errorf("Enabled = %s", got)
+	}
+}
+
 func TestFirstFailureHasNoFigures(t *testing.T) {
 	r := newRig(t, nil)
 	r.err = &providers.Error{Status: model.StatusAuthExpired, Message: "run fake"}
@@ -208,7 +221,7 @@ func TestConfigWithoutCursorSectionEnablesIt(t *testing.T) {
 	for _, p := range Enabled(cfg) {
 		ids = append(ids, p.ID())
 	}
-	if want := "codex claude cursor openrouter typesafe"; strings.Join(ids, " ") != want {
+	if want := "codex claude cursor grok openrouter typesafe"; strings.Join(ids, " ") != want {
 		t.Errorf("enabled = %v, want %s", ids, want)
 	}
 }

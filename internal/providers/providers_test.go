@@ -396,6 +396,196 @@ func TestNoWindowsMeansPlanLapsed(t *testing.T) {
 	}
 }
 
+func TestParseGrok(t *testing.T) {
+	plan, meters, details := parseGrok(fixture(t, "grok-weekly.json"))
+	if plan != "SuperGrok" || len(meters) != 1 {
+		t.Fatalf("weekly: plan %q meters %+v", plan, meters)
+	}
+	m := meters[0]
+	end, _ := time.Parse(time.RFC3339Nano, "2026-11-22T01:53:09.930537+00:00")
+	if m.ID != "weekly" || m.Label != "Weekly" || m.Percent != 37.5 || m.ResetsAt == nil || !m.ResetsAt.Equal(end) {
+		t.Errorf("weekly meter = %+v", m)
+	}
+	wantDetails := []string{"Extra credits=2.50 USD", "On-demand=1.25 of 50.00 USD", "By product=Build 30%, Imagine 7.5%"}
+	if len(details) != len(wantDetails) {
+		t.Fatalf("details = %+v", details)
+	}
+	for i, d := range details {
+		if d.Label+"="+d.Value != wantDetails[i] {
+			t.Errorf("detail %d = %s=%s, want %s", i, d.Label, d.Value, wantDetails[i])
+		}
+	}
+	out, _ := json.Marshal(model.Group{Plan: plan, Meters: meters, Details: details})
+	for _, s := range []string{"example.com", "user-FAKE", "refresh-FAKE", "99999", "email", "user_id", "history", "refresh_token"} {
+		if strings.Contains(string(out), s) {
+			t.Errorf("normalized output contains %q: %s", s, out)
+		}
+	}
+
+	plan, meters, details = parseGrok(fixture(t, "grok-legacy.json"))
+	if plan != "" || len(meters) != 1 || meters[0].ID != "monthly" || meters[0].Percent != 25 || meters[0].ResetsAt == nil || len(details) != 0 {
+		t.Errorf("legacy = plan %q meters %+v details %+v", plan, meters, details)
+	}
+
+	plan, meters, _ = parseGrok(fixture(t, "grok-monthly.json"))
+	if plan != "SuperGrok Heavy" || len(meters) != 1 || meters[0].ID != "monthly" || meters[0].Label != "Monthly" || meters[0].Percent != 10 {
+		t.Errorf("monthly = plan %q meters %+v", plan, meters)
+	}
+
+	plan, meters, details = parseGrok(fixture(t, "grok-unreadable.json"))
+	if plan != "" || len(meters) != 0 || len(details) != 0 {
+		t.Errorf("unreadable should yield nothing, got plan %q meters %+v details %+v", plan, meters, details)
+	}
+
+	_, meters, _ = parseGrok(map[string]any{"config": map[string]any{"creditUsagePercent": 0.0}})
+	if len(meters) != 1 || meters[0].Percent != 0 || meters[0].Label != "Usage" {
+		t.Errorf("a real 0%% must stay a meter, got %+v", meters)
+	}
+	if _, meters, _ = parseGrok(map[string]any{"config": nil}); len(meters) != 0 {
+		t.Errorf("null config should give no meters, got %+v", meters)
+	}
+
+	// Unified billing omits a zero percent. The CLI still draws the period at 0%.
+	plan, meters, details = parseGrok(fixture(t, "grok-unified-omitted.json"))
+	end, _ = time.Parse(time.RFC3339Nano, "2026-11-29T19:24:17.015541+00:00")
+	if plan != "" || len(meters) != 1 || meters[0].ID != "weekly" || meters[0].Percent != 0 || meters[0].ResetsAt == nil || !meters[0].ResetsAt.Equal(end) || len(details) != 0 {
+		t.Errorf("omitted percent = plan %q meters %+v details %+v", plan, meters, details)
+	}
+	// No period and no percent is not a window, and not a made-up 0%.
+	if _, meters, _ = parseGrok(map[string]any{"config": map[string]any{"isUnifiedBillingUser": true, "prepaidBalance": map[string]any{"val": 0.0}}}); len(meters) != 0 {
+		t.Errorf("period-less config should give no meters, got %+v", meters)
+	}
+}
+
+func writeGrokAuth(t *testing.T, dir, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, "auth.json"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGrokCredentials(t *testing.T) {
+	dir := t.TempDir()
+	c := Grok{Cfg: config.Grok{Home: dir}}
+	oidc := func(key, exp, issuer string) string {
+		return `{"https://auth.x.ai::client":{"key":"` + key + `","auth_mode":"oidc","expires_at":"` + exp + `","oidc_issuer":"` + issuer + `","user_id":"user-1","email":"person@example.com","refresh_token":"refresh-secret"}}`
+	}
+
+	if _, _, err := c.token(now); !errorStatus(err, model.StatusNotConfigured) {
+		t.Errorf("missing file: %v", err)
+	}
+	writeGrokAuth(t, dir, "")
+	if _, _, err := c.token(now); !errorStatus(err, model.StatusNotConfigured) {
+		t.Errorf("empty file: %v", err)
+	}
+	writeGrokAuth(t, dir, `{"xai::api_key":{"key":"xai-secret","auth_mode":"api_key"}}`)
+	_, _, err := c.token(now)
+	if !errorStatus(err, model.StatusNotConfigured) || !strings.Contains(err.Error(), "API-key") {
+		t.Errorf("api key: %v", err)
+	}
+	if err != nil && strings.Contains(err.Error(), "xai-secret") {
+		t.Error("api-key error leaks the key")
+	}
+	writeGrokAuth(t, dir, `{"https://accounts.x.ai/sign-in":{"key":"legacy-secret","auth_mode":"web_login"}}`)
+	if _, _, err := c.token(now); !errorStatus(err, model.StatusNotConfigured) || !strings.Contains(err.Error(), "legacy") {
+		t.Errorf("legacy login: %v", err)
+	}
+	writeGrokAuth(t, dir, oidc("foreign-secret", "2030-01-01T00:00:00Z", "https://idp.example.com"))
+	if _, _, err := c.token(now); !errorStatus(err, model.StatusNotConfigured) {
+		t.Errorf("customer IdP is not a grok.com login: %v", err)
+	}
+	writeGrokAuth(t, dir, oidc("expired-secret", "2020-01-01T00:00:00Z", "https://auth.x.ai"))
+	_, _, err = c.token(now)
+	if !errorStatus(err, model.StatusAuthExpired) {
+		t.Errorf("expired: %v", err)
+	}
+	if err != nil && (strings.Contains(err.Error(), "expired-secret") || strings.Contains(err.Error(), "refresh-secret") || strings.Contains(err.Error(), "example.com")) {
+		t.Error("expired error leaks credential fields")
+	}
+	// "a" sorts before "z", and it expires first: the later login must still win.
+	writeGrokAuth(t, dir, `{
+		"https://auth.x.ai::a":{"key":"older-token","auth_mode":"oidc","expires_at":"2027-01-01T00:00:00Z","oidc_issuer":"https://auth.x.ai","user_id":"user-old"},
+		"https://auth.x.ai::z":{"key":"newer-token","auth_mode":"oidc","expires_at":"2028-01-01T00:00:00Z","oidc_issuer":"https://auth.x.ai","user_id":"user-new\n"},
+		"xai::api_key":{"key":"xai-secret","auth_mode":"api_key"}
+	}`)
+	key, userID, err := c.token(now)
+	if err != nil || key != "newer-token" || userID != "" {
+		t.Errorf("picked %q user %q err=%v, want the later grok.com login and no header-breaking user id", key, userID, err)
+	}
+
+	// No expires_at: the CLI's 30-day fallback from create_time.
+	writeGrokAuth(t, dir, `{"https://auth.x.ai::client":{"key":"aged","auth_mode":"oidc","create_time":"2026-10-01T00:00:00Z","oidc_issuer":"https://auth.x.ai"}}`)
+	if _, _, err := c.token(now); !errorStatus(err, model.StatusAuthExpired) {
+		t.Errorf("30-day fallback should be expired on 2026-11-17: %v", err)
+	}
+	writeGrokAuth(t, dir, `{"https://auth.x.ai::client":{"key":"fresh","auth_mode":"external","create_time":"2026-11-10T00:00:00Z","oidc_issuer":"https://auth.x.ai"}}`)
+	if key, _, err := c.token(now); err != nil || key != "fresh" {
+		t.Errorf("external xAI login within 30 days: key=%q err=%v", key, err)
+	}
+
+	t.Setenv("GROK_HOME", dir)
+	writeGrokAuth(t, dir, oidc("from-env", "2030-01-01T00:00:00Z", "https://auth.x.ai"))
+	if key, _, err := (Grok{}).token(now); err != nil || key != "from-env" {
+		t.Errorf("GROK_HOME: key=%q err=%v", key, err)
+	}
+}
+
+func TestGrokFetchHTTP(t *testing.T) {
+	dir := t.TempDir()
+	writeGrokAuth(t, dir, `{"https://auth.x.ai::client":{"key":"tok","auth_mode":"oidc","expires_at":"2030-01-01T00:00:00Z","oidc_issuer":"https://auth.x.ai","user_id":"user-1"}}`)
+	body, _ := os.ReadFile("testdata/grok-weekly.json")
+	code := 200
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.RawQuery != "format=credits" || r.Header.Get("Authorization") != "Bearer tok" ||
+			r.Header.Get("X-XAI-Token-Auth") != "xai-grok-cli" || r.Header.Get("x-userid") != "user-1" ||
+			r.Header.Get("x-grok-client-version") == "" {
+			t.Errorf("bad request %s query %q headers %v", r.URL.Path, r.URL.RawQuery, r.Header)
+		}
+		w.WriteHeader(code)
+		if code == 200 {
+			w.Write(body)
+		} else {
+			w.Write([]byte(`{"error":"tok leaked?"}`))
+		}
+	}))
+	defer srv.Close()
+	c := Grok{Cfg: config.Grok{Home: dir}, URL: srv.URL + "?format=credits"}
+
+	g, err := c.Fetch(context.Background(), now)
+	if err != nil || g.Plan != "SuperGrok" || len(g.Meters) != 1 || !g.Meters[0].Show {
+		t.Fatalf("fetch: %v %+v", err, g)
+	}
+	for _, tc := range []struct {
+		code int
+		want model.Status
+	}{{401, model.StatusAuthExpired}, {403, model.StatusForbidden}, {429, model.StatusRateLimited}, {500, model.StatusStale}} {
+		code = tc.code
+		_, err := c.Fetch(context.Background(), now)
+		if !errorStatus(err, tc.want) {
+			t.Errorf("HTTP %d: err = %v, want %s", tc.code, err, tc.want)
+		}
+		if err != nil && strings.Contains(err.Error(), "leaked") {
+			t.Errorf("HTTP %d: error echoes the body", tc.code)
+		}
+	}
+
+	code = 200
+	body = []byte(`{"config":{"creditUsagePercent":null,"monthlyLimit":null}}`)
+	if _, err := c.Fetch(context.Background(), now); !errorStatus(err, model.StatusPlanLapsed) {
+		t.Errorf("no window: %v, want plan_lapsed", err)
+	}
+}
+
+func TestGrokJWTExpiryPullsEarlier(t *testing.T) {
+	dir := t.TempDir()
+	// The file's expires_at is still in the future, but the access token itself is not.
+	tok := fakeJWT(now.Add(-time.Hour).Unix())
+	writeGrokAuth(t, dir, `{"https://auth.x.ai::client":{"key":"`+tok+`","auth_mode":"oidc","expires_at":"2030-01-01T00:00:00Z","oidc_issuer":"https://auth.x.ai"}}`)
+	if _, _, err := (Grok{Cfg: config.Grok{Home: dir}}).token(now); !errorStatus(err, model.StatusAuthExpired) {
+		t.Errorf("jwt exp earlier than expires_at: %v", err)
+	}
+}
+
 func TestWindowLabel(t *testing.T) {
 	for secs, want := range map[float64]string{18000: "5-Hour", 604800: "Weekly", 2592000: "Monthly", 86400: "1d", 7200: "2h", 0: ""} {
 		if _, got := windowLabel(secs); got != want {
