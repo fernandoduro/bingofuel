@@ -124,9 +124,9 @@ func (p GeminiAPI) Fetch(ctx context.Context, now time.Time) (model.Group, error
 			limited                    bool
 			reset                      *time.Time
 		}{
-			{"rpd", "Requests today", "requests today", u.Today, limits.RPD, u.rpd, u.dailyLimited, model.T(reset)},
-			{"rpm", "Requests/min", "requests in the last minute", u.Minute, limits.RPM, u.rpm, u.rpmLimited, nil},
-			{"tpm", "Input tokens/min", "input tokens in the last minute", u.Tokens, limits.TPM, u.tpm, u.tpmLimited, nil},
+			{"rpd", "Daily", "requests today", u.Today, limits.RPD, u.rpd, u.dailyLimited, model.T(reset)},
+			{"rpm", "RPM", "requests in the last minute", u.Minute, limits.RPM, u.rpm, u.rpmLimited, nil},
+			{"tpm", "Input TPM", "input tokens in the last minute", u.Tokens, limits.TPM, u.tpm, u.tpmLimited, nil},
 		} {
 			limit := window.configured
 			if window.observed > 0 {
