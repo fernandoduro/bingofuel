@@ -221,7 +221,7 @@ func TestConfigWithoutCursorSectionEnablesIt(t *testing.T) {
 	for _, p := range Enabled(cfg) {
 		ids = append(ids, p.ID())
 	}
-	if want := "codex claude cursor grok openrouter typesafe"; strings.Join(ids, " ") != want {
+	if want := "codex claude cursor grok antigravity openrouter typesafe"; strings.Join(ids, " ") != want {
 		t.Errorf("enabled = %v, want %s", ids, want)
 	}
 }
