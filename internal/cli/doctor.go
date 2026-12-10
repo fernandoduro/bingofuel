@@ -134,7 +134,7 @@ func cmdDoctor(_ []string) int {
 	return 0
 }
 
-func providerLocal(id string) bool { return id == "typesafe" }
+func providerLocal(id string) bool { return id == "typesafe" || id == "gemini_api" }
 
 func keyLine(label, provider, env string, ok func(string, string), bad func(string, string)) {
 	if _, src, err := secrets.Get(provider, env); err != nil {

@@ -26,7 +26,7 @@ var Version = "dev"
 const usage = `Bingo Fuel: how much AI quota and credit you have left.
 
 Usage:
-  bingofuel fetch [--max-age SECONDS] [--pretty]   JSON for front-ends (always exits 0)
+  bingofuel fetch [--max-age SECONDS] [--pretty] [--gemini-api]   JSON for front-ends (always exits 0)
   bingofuel status                                 human-readable summary
   bingofuel setup                                  interactive setup wizard
   bingofuel doctor                                 check every provider and explain problems
@@ -67,7 +67,7 @@ func Main(args []string) int {
 }
 
 // run loads config and runs the engine. maxAge < 0 keeps the configured floor.
-func run(maxAge int) (model.Output, config.Config) {
+func run(maxAge int, geminiOnly bool) (model.Output, config.Config) {
 	cfg, err := config.Load()
 	if err != nil {
 		return model.Output{Schema: model.SchemaVersion, FetchedAt: time.Now(), Error: err.Error(), Groups: []model.Group{}}, cfg
@@ -75,6 +75,12 @@ func run(maxAge int) (model.Output, config.Config) {
 	e, err := engine.New(cfg)
 	if err != nil {
 		return model.Output{Schema: model.SchemaVersion, FetchedAt: time.Now(), Error: err.Error(), Groups: []model.Group{}}, cfg
+	}
+	if geminiOnly {
+		e.Providers = []providers.Provider{}
+		if cfg.GeminiAPI.Enabled {
+			e.Providers = append(e.Providers, providers.GeminiAPI{Cfg: cfg.GeminiAPI})
+		}
 	}
 	if maxAge >= 0 {
 		e.MaxAge = time.Duration(maxAge) * time.Second
@@ -88,10 +94,11 @@ func cmdFetch(args []string) int {
 	fs := flag.NewFlagSet("fetch", flag.ContinueOnError)
 	maxAge := fs.Int("max-age", -1, "serve cached figures younger than this many seconds (default: config, 300)")
 	pretty := fs.Bool("pretty", false, "indent the JSON")
+	geminiOnly := fs.Bool("gemini-api", false, "fetch only the local Gemini API provider")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	out, _ := run(*maxAge)
+	out, _ := run(*maxAge, *geminiOnly)
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetEscapeHTML(false)
 	if *pretty {

@@ -86,6 +86,8 @@ PlasmoidItem {
     property var callbacks: ({})
     property string fetchSource: ""
     property bool fetchPending: false
+    property bool geminiPending: false
+    property int lastFullFetch: 0
 
     Plasma5Support.DataSource {
         id: exec
@@ -118,6 +120,7 @@ PlasmoidItem {
         fetchTimeout.restart()
         var args = ["fetch"]
         if (maxAge >= 0) args.push("--max-age", String(maxAge))
+        lastFullFetch = nonce + 1
         fetchSource = run(args, (code, out, err) => {
             busy = false
             fetchSource = ""
@@ -218,6 +221,22 @@ PlasmoidItem {
         id: activityDelay
         interval: 5000
         onTriggered: root.fetch(-1)
+    }
+
+    Timer {
+        interval: 10000
+        repeat: true
+        running: dataStore.groups.some(g => g.id === "gemini_api")
+        onTriggered: {
+            if (root.busy || root.geminiPending) return
+            root.geminiPending = true
+            var started = root.nonce + 1
+            root.run(["fetch", "--gemini-api"], (code, out) => {
+                root.geminiPending = false
+                if (code === 0 && !root.busy && root.lastFullFetch < started)
+                    dataStore.updateGroup(out, "gemini_api")
+            })
+        }
     }
 
     Component.onCompleted: fetch(-1)

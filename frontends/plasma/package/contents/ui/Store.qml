@@ -44,6 +44,23 @@ QtObject {
         return true
     }
 
+    function updateGroup(json, id) {
+        var data
+        try { data = JSON.parse(json) } catch (e) { return }
+        if (!data || data.error || !Array.isArray(data.groups) || data.groups.length !== 1) return
+        var fresh = data.groups[0]
+        if (!fresh || fresh.id !== id) return
+        var i = groups.findIndex(g => g.id === id)
+        if (i < 0) return
+        var current = groups[i]
+        if (current.status === fresh.status && current.message === fresh.message && current.plan === fresh.plan
+                && JSON.stringify(current.meters) === JSON.stringify(fresh.meters)
+                && JSON.stringify(current.details) === JSON.stringify(fresh.details)) return
+        var next = groups.slice()
+        next[i] = fresh
+        groups = next
+    }
+
     function dimmed(group) {
         return !!group && group.status !== "ok" && group.status !== "rate_limited"
     }
@@ -186,7 +203,8 @@ QtObject {
     function groupGap(s) { return Math.max(8, s * 0.32) }
     // Label line plus a fixed gap between the label and its rings.
     readonly property int headingGap: 8
-    function headingTextHeight(s) { return Math.max(12, s * 0.16) * 1.35 }
+    function headingPixelSize(s) { return Math.max(11, s * 0.14) }
+    function headingTextHeight(s) { return headingPixelSize(s) * 1.35 }
     function headingHeight(s, show) { return show ? headingTextHeight(s) + headingGap : 0 }
 
     // Largest ring size that fits `counts` (rings per group) into w x h.
