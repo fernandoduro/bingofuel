@@ -40,6 +40,18 @@ TestCase {
         verify(!store.parse(JSON.stringify({ nope: 1 })))
     }
 
+    function test_gemini_refresh_keeps_other_groups() {
+        var other = store.groups[0]
+        var gemini = { id: "gemini_api", status: "ok", meters: [{ id: "rpm", percent: 20 }] }
+        store.groups = [other, gemini]
+        var newer = { id: "gemini_api", status: "ok", meters: [{ id: "rpm", percent: 0 }] }
+        store.updateGroup(JSON.stringify({ groups: [newer] }), "gemini_api")
+        compare(store.groups[0], other)
+        compare(store.groups[1].meters[0].percent, 0)
+        store.updateGroup(JSON.stringify({ error: "unavailable", groups: [] }), "gemini_api")
+        compare(store.groups[1].meters[0].percent, 0)
+    }
+
     function test_window_ring_text() {
         var s = store.groups[0].meters[0]
         compare(store.valueText(s), "47%")

@@ -66,6 +66,9 @@ func Enabled(cfg config.Config) []providers.Provider {
 	if cfg.Antigravity.Enabled {
 		all["antigravity"] = providers.Antigravity{Cfg: cfg.Antigravity}
 	}
+	if cfg.GeminiAPI.Enabled {
+		all["gemini_api"] = providers.GeminiAPI{Cfg: cfg.GeminiAPI}
+	}
 	if cfg.OpenRouter.Enabled {
 		all["openrouter"] = providers.OpenRouter{Cfg: cfg.OpenRouter}
 	}
@@ -79,7 +82,7 @@ func Enabled(cfg config.Config) []providers.Provider {
 			delete(all, id)
 		}
 	}
-	for _, id := range []string{"claude", "codex", "cursor", "grok", "antigravity", "openrouter", "typesafe"} {
+	for _, id := range config.Defaults().General.Order {
 		if p, ok := all[id]; ok {
 			out = append(out, p)
 		}

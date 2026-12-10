@@ -1,6 +1,6 @@
 # Bingo Fuel
 
-In aviation, *bingo fuel* is the fuel level at which a pilot has to turn for home or won't make it back. Bingo Fuel is the same warning for AI work: rings on your desktop that show how much of your Claude, Codex, Cursor, Grok and Antigravity plan limits you've used, and how much prepaid OpenRouter and JEV credit is left, before you start a task you can't finish.
+In aviation, *bingo fuel* is the fuel level at which a pilot has to turn for home or won't make it back. Bingo Fuel is the same warning for AI work: rings on your desktop that show how much of your Claude, Codex, Cursor, Grok, Antigravity and Gemini API plan limits you've used, and how much prepaid OpenRouter and JEV credit is left, before you start a task you can't finish.
 
 ![Bingo Fuel rings on the desktop](docs/screenshots/rings.png)
 
@@ -10,7 +10,7 @@ Single-row layout, and the popup with every limit, exact reset times and the JEV
 
 <img src="docs/screenshots/popup.png" alt="Popup" width="424">
 
-- **Quota rings** (Claude, Codex, Cursor, Grok, Antigravity) show the share of the window used, its name and the time until it resets. Past the warning threshold the arc and the name take the warning colour.
+- **Quota rings** (Claude, Codex, Cursor, Grok, Antigravity, Gemini API) show the share of the window used, its name and the time until it resets. Past the warning threshold the arc and the name take the warning colour.
 - **Credit rings** (OpenRouter, JEV) fill with the share of the credit spent, and show only what's left.
 - One poll cycle for every provider, with a cache: a 5-minute floor between calls, the last figures held for 30 minutes after a rate limit, and a refetch when a window resets.
 - Failures never show as 0%. A provider whose data is old or whose login expired is dimmed, with the reason on hover.
@@ -24,6 +24,7 @@ Single-row layout, and the popup with every limit, exact reset times and the JEV
 | Cursor | Cursor's `state.vscdb` (`cursorAuth/accessToken`, read with the `sqlite3` CLI), then cursor-agent's `auth.json`; `GET cursor.com/api/usage-summary` | Undocumented; the dashboard's own endpoint. Cursor 3.x encrypts the token with Electron safeStorage: on Linux the key is read from KWallet (`Chromium Keys`) or, untested so far, the Secret Service; it is used in memory and never stored. macOS encrypted tokens are not supported yet. That key is shared by every Chromium-based app on the desktop. |
 | Grok | `~/.grok/auth.json` (or `$GROK_HOME`); `GET cli-chat-proxy.grok.com/v1/billing?format=credits` | The same billing call the Grok CLI's `/usage` panel reads. Undocumented. Needs a grok.com login (`grok login`), not API-key mode. One shared weekly or monthly pool; no separate session window. Grok used inside Cursor draws on the Cursor pools instead, and is not copied here. |
 | Antigravity | `agy -p '/usage' --output-format text`; local quota RPC fallback | Reads the CLI's own quota report without a model call. Shows the Gemini pool and the separate Claude/GPT pool with only the windows actually reported. The local RPC fallback needs Antigravity running and may require a CSRF token. |
+| Gemini API | Hermes `gemini-free` profile database and agent logs | Estimates AI Studio free-tier usage locally by model. |
 | OpenRouter | API key; `GET /api/v1/credits` and `/api/v1/key` | Documented. |
 | JEV (TypeSafe) | A balance you type in; JEV calls found in local usage logs | No documented API balance endpoint has been found; this figure is calculated locally, with that distinction explained in the tooltip and popup. |
 
@@ -69,6 +70,14 @@ The billing call is the one the CLI's `/usage` panel makes. A usage period with 
 ## Antigravity
 
 Install and sign in to the Antigravity CLI (`agy`). Bingo Fuel asks `agy` for its `/usage` report, which lists remaining quota and reset time for each reported model pool. The app converts remaining quota to percent used for its rings. Gemini and Claude/GPT are separate Antigravity pools; the Claude/GPT pool here is distinct from a Claude Code subscription. Some accounts report only a weekly window, so Bingo Fuel does not add a five-hour ring unless the backend reports one. Run `bingofuel setup` to enable or disable the provider; set `[antigravity].meters` in `config.toml` to select specific reported meter IDs from `bingofuel fetch`.
+
+## Gemini API
+
+Enable the Gemini API provider in `bingofuel setup` or set `[gemini_api].enabled = true` in `config.toml`. It needs the `sqlite3` CLI. Set `profile_dir` if the Hermes profile lives outside `$HERMES_HOME/profiles/gemini-free`, `$XDG_DATA_HOME/hermes/profiles/gemini-free` (defaulting to `~/.local/share/hermes`), or `~/.hermes/profiles/gemini-free`.
+
+The widget shows the model selected by `default_model` (Gemini 3.5 Flash-Lite by default). The popup lists each configured model separately. Set limits under `[gemini_api.limits."model-name"]` with `rpd`, `rpm`, and `tpm` for daily requests, requests in the last 60 seconds, and input tokens in the last 60 seconds. A zero or omitted limit in a model override hides that meter unless a quota error supplies the limit.
+
+The provider compares recorded Gemini calls in the agent logs with the totals that Hermes can place wholly inside each window, taking the larger count to avoid counting a call twice. Log rotation, calls outside the profile, and work Hermes records only as aggregates spanning a window boundary can leave the figures below the service’s actual usage. Local and DeepSeek calls are excluded. A recorded quota error fills that model’s daily meter until Pacific midnight. Limits reported in the error take precedence for their window. Plasma refreshes the Gemini group every 10 seconds using `bingofuel fetch --gemini-api`, which reads local records without contacting any provider.
 
 ## JEV balance
 

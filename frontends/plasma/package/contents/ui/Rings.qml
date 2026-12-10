@@ -53,7 +53,7 @@ MouseArea {
                 spacing: 0
 
                 // The heading never widens the group beyond its rings, so the
-                // size fit (which only counts rings) stays true; long names elide.
+                // size fit (which only counts rings) stays true.
                 Item {
                     visible: view.showHeadings
                     width: ringsRow.width
@@ -66,13 +66,16 @@ MouseArea {
                         height: view.store.headingTextHeight(view.ringSize)
                         spacing: Kirigami.Units.smallSpacing
                         Text {
-                            width: Math.min(implicitWidth, ringsRow.width - (statusIcon.visible ? statusIcon.width + headingRow.spacing : 0))
+                            width: Math.max(0, Math.min(implicitWidth, ringsRow.width - (statusIcon.visible ? statusIcon.width + headingRow.spacing : 0)))
+                            objectName: "providerHeading"
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 8
                             elide: Text.ElideRight
                             text: groupCol.modelData.title
                             textFormat: Text.PlainText
                             color: view.store.groupColor(groupCol.modelData)
                             font.family: view.fontFamily
-                            font.pixelSize: Math.max(12, view.ringSize * 0.16)
+                            font.pixelSize: view.store.headingPixelSize(view.ringSize)
                             font.weight: Font.DemiBold
                             opacity: groupCol.groupDimmed ? 0.6 : 1
                         }

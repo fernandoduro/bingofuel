@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -46,6 +47,7 @@ func setup() error {
 	_, cursorErr := (providers.Cursor{Cfg: cfg.Cursor}).CredentialSource()
 	_, grokErr := (providers.Grok{Cfg: cfg.Grok}).CredentialSource()
 	_, antigravityErr := (providers.Antigravity{Cfg: cfg.Antigravity}).CredentialSource()
+	_, geminiErr := os.Stat(filepath.Join((providers.GeminiAPI{Cfg: cfg.GeminiAPI}).ProfileDir(), "state.db"))
 	_, orSrc, _ := secrets.Get("openrouter", cfg.OpenRouter.KeyEnv)
 	_, tsSrc, _ := secrets.Get("typesafe", cfg.TypeSafe.KeyEnv)
 	found := func(err error) string {
@@ -60,8 +62,8 @@ func setup() error {
 		}
 		return "key in " + describeSource(s)
 	}
-	intro := fmt.Sprintf("Detected on this machine:\n\n  Claude       login %s\n  Codex        login %s\n  Cursor       login %s\n  Grok         login %s\n  Antigravity  backend %s\n  OpenRouter   %s\n  JEV          %s\n\nKeys are stored in your OS keyring and never printed.",
-		found(claudeErr), found(codexErr), found(cursorErr), found(grokErr), found(antigravityErr), keyFound(orSrc), keyFound(tsSrc))
+	intro := fmt.Sprintf("Detected on this machine:\n\n  Claude       login %s\n  Codex        login %s\n  Cursor       login %s\n  Grok         login %s\n  Antigravity  backend %s\n  Gemini API   Hermes profile %s\n  OpenRouter   %s\n  JEV          %s\n\nKeys are stored in your OS keyring and never printed.",
+		found(claudeErr), found(codexErr), found(cursorErr), found(grokErr), found(antigravityErr), found(geminiErr), keyFound(orSrc), keyFound(tsSrc))
 
 	enabled := []string{}
 	if !cfg.Found {
@@ -80,6 +82,9 @@ func setup() error {
 		if antigravityErr == nil {
 			enabled = append(enabled, "antigravity")
 		}
+		if geminiErr == nil {
+			enabled = append(enabled, "gemini_api")
+		}
 		if orSrc != secrets.SourceNone {
 			enabled = append(enabled, "openrouter")
 		}
@@ -90,6 +95,7 @@ func setup() error {
 		for id, on := range map[string]bool{
 			"claude": cfg.Claude.Enabled, "codex": cfg.Codex.Enabled, "cursor": cfg.Cursor.Enabled,
 			"grok": cfg.Grok.Enabled, "antigravity": cfg.Antigravity.Enabled, "openrouter": cfg.OpenRouter.Enabled, "typesafe": cfg.TypeSafe.Enabled,
+			"gemini_api": cfg.GeminiAPI.Enabled,
 		} {
 			if on {
 				enabled = append(enabled, id)
@@ -107,6 +113,7 @@ func setup() error {
 					huh.NewOption("Cursor (monthly plan usage)", "cursor"),
 					huh.NewOption("Grok (subscription limits)", "grok"),
 					huh.NewOption("Antigravity (Gemini and other model limits)", "antigravity"),
+					huh.NewOption("Gemini API (Hermes gemini-free usage)", "gemini_api"),
 					huh.NewOption("OpenRouter (prepaid credits)", "openrouter"),
 					huh.NewOption("JEV by TypeSafe (prepaid credits, estimated)", "typesafe"),
 				).Value(&enabled),
@@ -119,11 +126,12 @@ func setup() error {
 		on[id] = true
 	}
 	cfg.Claude.Enabled, cfg.Codex.Enabled, cfg.Cursor.Enabled, cfg.Grok.Enabled, cfg.Antigravity.Enabled, cfg.OpenRouter.Enabled, cfg.TypeSafe.Enabled = on["claude"], on["codex"], on["cursor"], on["grok"], on["antigravity"], on["openrouter"], on["typesafe"]
+	cfg.GeminiAPI.Enabled = on["gemini_api"]
 	if on["grok"] {
 		cfg.General.Order = placeProvider(cfg.General.Order, "grok", "cursor")
 	}
 	if on["antigravity"] {
-		cfg.General.Order = placeProvider(cfg.General.Order, "antigravity", "grok")
+		cfg.General.Order = placeProvider(cfg.General.Order, "antigravity", "codex")
 	}
 
 	// 2. Per-provider details.
@@ -265,7 +273,7 @@ func setup() error {
 		path = d + "/config.toml"
 	}
 	fmt.Printf("\nSaved %s\n\n", path)
-	out, _ := run(-1)
+	out, _ := run(-1, false)
 	renderStatus(os.Stdout, out, time.Now(), isTerminal(os.Stdout) && os.Getenv("NO_COLOR") == "")
 	fmt.Println("\nColours, thresholds and layout are in the widget's own settings. `bingofuel doctor` checks everything again.")
 	return nil

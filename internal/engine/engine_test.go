@@ -159,12 +159,13 @@ func TestResetPassedForcesRefetch(t *testing.T) {
 func TestEnabledOrder(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.General.Order = []string{"typesafe"}
+	cfg.GeminiAPI.Enabled = true
 	var ids []string
 	for _, p := range Enabled(cfg) {
 		ids = append(ids, p.ID())
 	}
 	got := strings.Join(ids, ",")
-	if got != "typesafe,claude,codex,cursor,grok,antigravity,openrouter" {
+	if got != "typesafe,claude,codex,antigravity,cursor,grok,openrouter,gemini_api" {
 		t.Errorf("Enabled = %s", got)
 	}
 }
