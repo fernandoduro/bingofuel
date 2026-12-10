@@ -8,13 +8,16 @@ import (
 	"crypto/pbkdf2"
 	"crypto/sha1"
 	"encoding/base64"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fernandoduro/bingofuel/internal/config"
 	"github.com/fernandoduro/bingofuel/internal/model"
@@ -91,6 +94,12 @@ func TestCursorToken(t *testing.T) {
 	os.WriteFile(c.AgentAuth, []byte(`{"accessToken":"`+cursorTok+`"}`), 0o600)
 	if cookie, _, err := c.login(context.Background(), now); err != nil || cookie != "WorkosCursorSessionToken=user_ABC123%3A%3A"+cursorTok {
 		t.Errorf("agent fallback: cookie=%q err=%v", cookie, err)
+	}
+
+	stubCursorDB(t, "", errf(model.StatusStale, "could not read the database"))
+	os.WriteFile(c.AgentAuth, []byte(`{"accessToken":"`+expired+`"}`), 0o600)
+	if _, _, err := c.login(context.Background(), now); !errorStatus(err, model.StatusStale) {
+		t.Errorf("app error with an expired agent token: err = %v, want the app's error", err)
 	}
 
 	stubCursorDB(t, cursorTok+"\n", nil)
@@ -195,5 +204,115 @@ func TestCursorDefaultRingsArePools(t *testing.T) {
 	applySelection(meters, config.Defaults().Cursor.Meters)
 	if s := byID(meters); !s["auto"].Show || !s["api"].Show || s["total"].Show {
 		t.Errorf("default rings = %+v, want auto and api only (total blends them)", meters)
+	}
+}
+
+// stubTools puts shell scripts, and nothing else, on PATH.
+func stubTools(t *testing.T, scripts map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, body := range scripts {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
+	return dir
+}
+
+func TestSafeStoragePasswordFailures(t *testing.T) {
+	const kwMissing, stMissing = "echo 'Failed to read entry'; exit 4", "exit 1"
+	for name, tc := range map[string]struct {
+		tools map[string]string
+		want  model.Status
+	}{
+		"no tool":                {nil, model.StatusNotConfigured},
+		"no entry anywhere":      {map[string]string{"kwallet-query": kwMissing, "secret-tool": stMissing}, model.StatusNotConfigured},
+		"empty answer":           {map[string]string{"secret-tool": "exit 0"}, model.StatusNotConfigured},
+		"wallet unavailable":     {map[string]string{"kwallet-query": "exit 1"}, model.StatusStale},
+		"secret service failing": {map[string]string{"secret-tool": "echo 'no bus' >&2; exit 1"}, model.StatusStale},
+		"wallet fails, no entry": {map[string]string{"kwallet-query": "exit 1", "secret-tool": stMissing}, model.StatusStale},
+	} {
+		stubTools(t, tc.tools)
+		if pw, err := safeStoragePassword(context.Background()); pw != "" || !errorStatus(err, tc.want) {
+			t.Errorf("%s: pw %q err %v, want %s", name, pw, err, tc.want)
+		}
+	}
+	stubTools(t, map[string]string{"kwallet-query": "exit 1", "secret-tool": "echo pw"})
+	if pw, err := safeStoragePassword(context.Background()); pw != "pw" || err != nil {
+		t.Errorf("fallback after a failing wallet: pw %q err %v", pw, err)
+	}
+}
+
+// sqlite3 finds ~/.sqliterc through the passwd entry, so a test cannot plant
+// one; the argv is what keeps it out.
+func TestCursorDBQueryArgs(t *testing.T) {
+	dir := stubTools(t, map[string]string{"sqlite3": `printf '%s|' "$@" >"${0%/*}/argv"; echo tok`})
+	db := filepath.Join(dir, "state.vscdb")
+	if err := os.WriteFile(db, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := cursorDBQuery(context.Background(), db, cursorTokenKey); v != "tok" || err != nil {
+		t.Fatalf("query: %q %v", v, err)
+	}
+	argv, _ := os.ReadFile(filepath.Join(dir, "argv"))
+	want := "-init|/dev/null|-list|-readonly|-batch|-noheader|-cmd|.timeout 2000|" + db +
+		"|SELECT value FROM ItemTable WHERE key = 'cursorAuth/accessToken'|"
+	if string(argv) != want {
+		t.Errorf("argv = %q, want %q", argv, want)
+	}
+}
+
+func TestCursorDBQuerySQLite(t *testing.T) {
+	bin, err := exec.LookPath("sqlite3")
+	if err != nil {
+		t.Skip("sqlite3 not installed")
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	db := Cursor{}.db()
+	if err := os.MkdirAll(filepath.Dir(db), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "Cursor/User/globalStorage/state.vscdb"); db != want {
+		t.Fatalf("default db = %s, want %s", db, want)
+	}
+	sql := "CREATE TABLE ItemTable(key TEXT, value BLOB); INSERT INTO ItemTable VALUES('cursorAuth/accessToken', 'a.b.c')"
+	if out, err := exec.Command(bin, db, sql).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if v, err := cursorDBQuery(context.Background(), db, cursorTokenKey); v != "a.b.c" || err != nil {
+		t.Errorf("query = %q %v", v, err)
+	}
+}
+
+func TestSafeStoragePasswordArgs(t *testing.T) {
+	record := `echo "${0##*/} $*" >>"${0%/*}/argv"; exit 1`
+	dir := stubTools(t, map[string]string{"kwallet-query": record, "secret-tool": record})
+	_, _ = safeStoragePassword(context.Background())
+	argv, _ := os.ReadFile(filepath.Join(dir, "argv"))
+	const st = "secret-tool lookup xdg:schema chrome_libsecret_os_crypt_password_v2 application "
+	want := "kwallet-query -r Chromium Safe Storage -f Chromium Keys kdewallet\n" + st + "cursor\n" + st + "Cursor\n"
+	if string(argv) != want {
+		t.Errorf("argv = %q, want %q", argv, want)
+	}
+}
+
+func TestCursorTokenNearExpiry(t *testing.T) {
+	stubCursorDB(t, claimsJWT(fmt.Sprintf(`{"sub":"a|u","exp":%d}`, now.Add(30*time.Second).Unix())), nil)
+	c := Cursor{AgentAuth: filepath.Join(t.TempDir(), "none.json")}
+	if _, _, err := c.login(context.Background(), now); !errorStatus(err, model.StatusAuthExpired) {
+		t.Errorf("token expiring in 30s: err = %v, want auth_expired", err)
+	}
+}
+
+func TestCursorRejectsBadPadding(t *testing.T) {
+	key, _ := pbkdf2.Key(sha1.New, safeStorageFallbackPassword, []byte("saltysalt"), 1, 16)
+	block, _ := aes.NewCipher(key)
+	plain := []byte("fifteen-bytes-x\x03fifteen-bytes-\x01\x02")
+	out := make([]byte, len(plain))
+	cipher.NewCBCEncrypter(block, bytes.Repeat([]byte(" "), aes.BlockSize)).CryptBlocks(out, plain)
+	v := cursorSafePrefix + base64.StdEncoding.EncodeToString(append([]byte("v10"), out...))
+	if got, err := decryptCursorToken(context.Background(), v); !errorStatus(err, model.StatusNotConfigured) {
+		t.Errorf("inconsistent padding: got %q err %v", got, err)
 	}
 }

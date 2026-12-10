@@ -30,6 +30,9 @@ const (
 	cursorSafePrefix = "cursor-safe-storage:v1:"
 	// Electron's fixed key for "v10" blobs when no keyring was available.
 	safeStorageFallbackPassword = "peanuts"
+	// Exit codes the keyring tools use for an entry that does not exist.
+	kwalletNoEntryExit    = 4
+	secretToolNoEntryExit = 1
 )
 
 type Cursor struct {
@@ -74,7 +77,9 @@ var cursorDBQuery = func(ctx context.Context, db, key string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, "-readonly", "-batch", "-noheader", db,
+	// -init and -list keep ~/.sqliterc from reshaping the output.
+	out, err := exec.CommandContext(ctx, bin, "-init", "/dev/null", "-list", "-readonly", "-batch", "-noheader",
+		"-cmd", ".timeout 2000", db,
 		"SELECT value FROM ItemTable WHERE key = '"+key+"'").Output()
 	if err != nil {
 		return "", errf(model.StatusStale, "could not read %s", db)
@@ -92,6 +97,7 @@ var safeStoragePassword = func(ctx context.Context) (string, error) {
 		{"secret-tool", "lookup", "xdg:schema", "chrome_libsecret_os_crypt_password_v2", "application", "cursor"},
 		{"secret-tool", "lookup", "xdg:schema", "chrome_libsecret_os_crypt_password_v2", "application", "Cursor"},
 	}
+	failed := false
 	for _, c := range cmds {
 		bin, err := exec.LookPath(c[0])
 		if err != nil {
@@ -101,8 +107,26 @@ var safeStoragePassword = func(ctx context.Context) (string, error) {
 		if pw := strings.TrimRight(string(out), "\n"); err == nil && pw != "" {
 			return pw, nil
 		}
+		if err != nil && !noKeyringEntry(c[0], out, err) {
+			failed = true
+		}
+	}
+	if failed {
+		return "", errf(model.StatusStale, "could not read Cursor's key from KWallet or the Secret Service")
 	}
 	return "", errf(model.StatusNotConfigured, "Cursor's login is encrypted and its key was not found in KWallet or the Secret Service")
+}
+
+func noKeyringEntry(tool string, out []byte, err error) bool {
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) {
+		return false
+	}
+	if tool == "kwallet-query" {
+		return ee.ExitCode() == kwalletNoEntryExit
+	}
+	// secret-tool also exits 1 on failures, but then explains them on stderr.
+	return ee.ExitCode() == secretToolNoEntryExit && len(out) == 0 && len(ee.Stderr) == 0
 }
 
 // decryptCursorToken returns the plain JWT. Electron safeStorage on Linux:
@@ -151,6 +175,35 @@ func (c Cursor) CredentialSource() (string, error) {
 	return src, err
 }
 
+// DetectLogin reports whether a login is stored, without decrypting it.
+func (c Cursor) DetectLogin(ctx context.Context) error {
+	v, err := cursorDBQuery(ctx, c.db(), cursorTokenKey)
+	if v != "" || c.agentToken() != "" {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return c.noLogin()
+}
+
+// agentToken reads cursor-agent's token; empty when there is none.
+func (c Cursor) agentToken() string {
+	data, err := os.ReadFile(c.agentAuth())
+	if err != nil {
+		return ""
+	}
+	var a struct {
+		AccessToken string `json:"accessToken"`
+	}
+	_ = json.Unmarshal(data, &a)
+	return a.AccessToken
+}
+
+func (c Cursor) noLogin() error {
+	return errf(model.StatusNotConfigured, "no Cursor login found in %s or %s", c.db(), c.agentAuth())
+}
+
 // login returns the cookie cursor.com expects, built from the first usable
 // token: the Cursor app's, then cursor-agent's. Neither is ever refreshed.
 func (c Cursor) login(ctx context.Context, now time.Time) (string, string, error) {
@@ -166,17 +219,7 @@ func (c Cursor) login(ctx context.Context, now time.Time) (string, string, error
 			}
 			return decryptCursorToken(ctx, v)
 		}},
-		{c.agentAuth(), func() (string, error) {
-			data, err := os.ReadFile(c.agentAuth())
-			if err != nil {
-				return "", nil
-			}
-			var a struct {
-				AccessToken string `json:"accessToken"`
-			}
-			_ = json.Unmarshal(data, &a)
-			return a.AccessToken, nil
-		}},
+		{c.agentAuth(), func() (string, error) { return c.agentToken(), nil }},
 	}
 	var expired string
 	var firstErr error
@@ -203,13 +246,13 @@ func (c Cursor) login(ctx context.Context, now time.Time) (string, string, error
 		}
 		return "WorkosCursorSessionToken=" + userID + "%3A%3A" + tok, cd.name, nil
 	}
-	if expired != "" {
-		return "", expired, errf(model.StatusAuthExpired, "Cursor login expired: open Cursor to sign in again")
-	}
 	if firstErr != nil {
 		return "", "", firstErr
 	}
-	return "", "", errf(model.StatusNotConfigured, "no Cursor login found in %s or %s", c.db(), c.agentAuth())
+	if expired != "" {
+		return "", expired, errf(model.StatusAuthExpired, "Cursor login expired: open Cursor to sign in again")
+	}
+	return "", "", c.noLogin()
 }
 
 // jwtClaims decodes the payload without verifying the signature.

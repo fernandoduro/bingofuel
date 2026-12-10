@@ -187,6 +187,7 @@ func windowLabel(seconds float64) (id, label string) {
 func applySelection(meters []model.Meter, selected []string) { ApplySelection(meters, selected) }
 
 // ApplySelection sets Show on each meter from a selection list (see above).
+// When none of the selection is reported, a "total" meter is shown instead.
 func ApplySelection(meters []model.Meter, selected []string) {
 	for i := range meters {
 		meters[i].Show = false
@@ -201,17 +202,23 @@ func ApplySelection(meters []model.Meter, selected []string) {
 	for _, s := range selected {
 		want[s] = true
 	}
-	top := -1
+	top, total, shown := -1, -1, false
 	for i, m := range meters {
 		if want[m.ID] {
-			meters[i].Show = true
+			meters[i].Show, shown = true, true
+		}
+		if m.ID == "total" {
+			total = i
 		}
 		if strings.HasPrefix(m.ID, "weekly_") && (top < 0 || m.Percent > meters[top].Percent) {
 			top = i
 		}
 	}
 	if want["model_weekly"] && top >= 0 {
-		meters[top].Show = true
+		meters[top].Show, shown = true, true
+	}
+	if !shown && total >= 0 {
+		meters[total].Show = true
 	}
 }
 
