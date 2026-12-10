@@ -12,7 +12,7 @@ import (
 )
 
 func cmdStatus(_ []string) int {
-	out, _ := run(-1)
+	out, _ := run(-1, false)
 	color := isTerminal(os.Stdout) && os.Getenv("NO_COLOR") == ""
 	renderStatus(os.Stdout, out, time.Now(), color)
 	return 0

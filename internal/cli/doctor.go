@@ -82,6 +82,12 @@ func cmdDoctor(_ []string) int {
 			} else {
 				ok("login", src)
 			}
+		case "antigravity":
+			if src, err := (providers.Antigravity{Cfg: cfg.Antigravity}).CredentialSource(); err != nil {
+				bad("backend", err.Error())
+			} else {
+				ok("backend", src)
+			}
 		case "openrouter":
 			keyLine("API key", "openrouter", cfg.OpenRouter.KeyEnv, ok, bad)
 		case "typesafe":
@@ -128,7 +134,7 @@ func cmdDoctor(_ []string) int {
 	return 0
 }
 
-func providerLocal(id string) bool { return id == "typesafe" }
+func providerLocal(id string) bool { return id == "typesafe" || id == "gemini_api" }
 
 func keyLine(label, provider, env string, ok func(string, string), bad func(string, string)) {
 	if _, src, err := secrets.Get(provider, env); err != nil {

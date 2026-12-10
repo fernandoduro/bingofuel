@@ -24,6 +24,7 @@ KCM.SimpleKCM {
     property string cfg_colorCodex
     property string cfg_colorCursor
     property string cfg_colorGrok
+    property string cfg_colorAntigravity
     property string cfg_colorOpenrouter
     property string cfg_colorTypesafe
     property string cfg_warningColor
@@ -44,6 +45,7 @@ KCM.SimpleKCM {
     property var cfg_colorCodexDefault
     property var cfg_colorCursorDefault
     property var cfg_colorGrokDefault
+    property var cfg_colorAntigravityDefault
     property var cfg_colorOpenrouterDefault
     property var cfg_colorTypesafeDefault
     property var cfg_warningColorDefault
@@ -117,6 +119,11 @@ KCM.SimpleKCM {
             Kirigami.FormData.label: "Grok:"
             color: cfg_colorGrok
             onColorChanged: if (String(color) !== cfg_colorGrok) cfg_colorGrok = String(color)
+        }
+        KQC.ColorButton {
+            Kirigami.FormData.label: "Antigravity:"
+            color: cfg_colorAntigravity
+            onColorChanged: if (String(color) !== cfg_colorAntigravity) cfg_colorAntigravity = String(color)
         }
         KQC.ColorButton {
             Kirigami.FormData.label: "OpenRouter:"

@@ -17,13 +17,15 @@ import (
 const AppName = "bingofuel"
 
 type Config struct {
-	General    General    `toml:"general"`
-	Claude     Claude     `toml:"claude"`
-	Codex      Codex      `toml:"codex"`
-	Cursor     Cursor     `toml:"cursor"`
-	Grok       Grok       `toml:"grok"`
-	OpenRouter OpenRouter `toml:"openrouter"`
-	TypeSafe   TypeSafe   `toml:"typesafe"`
+	General     General     `toml:"general"`
+	Claude      Claude      `toml:"claude"`
+	Codex       Codex       `toml:"codex"`
+	Cursor      Cursor      `toml:"cursor"`
+	Grok        Grok        `toml:"grok"`
+	Antigravity Antigravity `toml:"antigravity"`
+	GeminiAPI   GeminiAPI   `toml:"gemini_api"`
+	OpenRouter  OpenRouter  `toml:"openrouter"`
+	TypeSafe    TypeSafe    `toml:"typesafe"`
 
 	// Found is false when no file existed and Defaults() was returned.
 	Found bool   `toml:"-"`
@@ -69,6 +71,24 @@ type Grok struct {
 	Meters []string `toml:"meters"` // empty: every reported window
 }
 
+type Antigravity struct {
+	Enabled bool     `toml:"enabled"`
+	Meters  []string `toml:"meters"` // empty: every reported quota bucket
+}
+
+type GeminiAPI struct {
+	Enabled      bool                    `toml:"enabled"`
+	ProfileDir   string                  `toml:"profile_dir"`
+	DefaultModel string                  `toml:"default_model"`
+	Limits       map[string]GeminiLimits `toml:"limits"`
+}
+
+type GeminiLimits struct {
+	RPD int64 `toml:"rpd"`
+	RPM int64 `toml:"rpm"`
+	TPM int64 `toml:"tpm"`
+}
+
 type OpenRouter struct {
 	Enabled bool `toml:"enabled"`
 	// KeyEnv is an environment variable consulted after the keyring and file.
@@ -85,11 +105,19 @@ type TypeSafe struct {
 
 func Defaults() Config {
 	return Config{
-		General:    General{MaxAgeSeconds: 300, Order: []string{"claude", "codex", "cursor", "grok", "openrouter", "typesafe"}},
-		Claude:     Claude{Enabled: true, Meters: []string{"session", "weekly"}},
-		Codex:      Codex{Enabled: true},
-		Cursor:     Cursor{Enabled: true, Meters: []string{"auto", "api"}},
-		Grok:       Grok{Enabled: true},
+		General:     General{MaxAgeSeconds: 300, Order: []string{"claude", "codex", "antigravity", "cursor", "grok", "openrouter", "typesafe", "gemini_api"}},
+		Claude:      Claude{Enabled: true, Meters: []string{"session", "weekly"}},
+		Codex:       Codex{Enabled: true},
+		Cursor:      Cursor{Enabled: true, Meters: []string{"auto", "api"}},
+		Grok:        Grok{Enabled: true},
+		Antigravity: Antigravity{Enabled: true},
+		GeminiAPI: GeminiAPI{DefaultModel: "gemini-3.5-flash-lite", Limits: map[string]GeminiLimits{
+			"gemini-3.5-flash-lite": {RPD: 500, RPM: 15, TPM: 250000},
+			"gemini-3.1-flash-lite": {RPD: 500, RPM: 15, TPM: 250000},
+			"gemini-4-hydrogen":     {RPD: 20, RPM: 5, TPM: 250000},
+			"gemini-3.8-flash":      {RPD: 20, RPM: 5, TPM: 250000},
+			"gemma-4-31b-it":        {TPM: 16000},
+		}},
 		OpenRouter: OpenRouter{Enabled: true, KeyEnv: "OPENROUTER_API_KEY"},
 		TypeSafe:   TypeSafe{Enabled: true, KeyEnv: "TYPESAFE_API_KEY", PricePerMTok: 0.042},
 	}

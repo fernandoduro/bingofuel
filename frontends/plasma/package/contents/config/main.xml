@@ -21,6 +21,7 @@
         <entry name="colorCodex" type="String"><default>#FFFFFF</default></entry>
         <entry name="colorCursor" type="String"><default>#3CCFB4</default></entry>
         <entry name="colorGrok" type="String"><default>#A3A3A3</default></entry>
+        <entry name="colorAntigravity" type="String"><default>#8AB4F8</default></entry>
         <entry name="colorOpenrouter" type="String"><default>#7AB8FF</default></entry>
         <entry name="colorTypesafe" type="String"><default>#D45BB6</default></entry>
         <entry name="warningColor" type="String"><default>#E5C07B</default></entry>

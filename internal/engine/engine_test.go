@@ -164,12 +164,13 @@ func TestResetPassedForcesRefetch(t *testing.T) {
 func TestEnabledOrder(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.General.Order = []string{"typesafe"}
+	cfg.GeminiAPI.Enabled = true
 	var ids []string
 	for _, p := range Enabled(cfg) {
 		ids = append(ids, p.ID())
 	}
 	got := strings.Join(ids, ",")
-	if got != "typesafe,claude,codex,cursor,grok,openrouter" {
+	if got != "typesafe,claude,codex,antigravity,cursor,grok,openrouter,gemini_api" {
 		t.Errorf("Enabled = %s", got)
 	}
 }
@@ -221,7 +222,7 @@ func TestConfigWithoutCursorSectionEnablesIt(t *testing.T) {
 	for _, p := range Enabled(cfg) {
 		ids = append(ids, p.ID())
 	}
-	if want := "codex claude cursor grok openrouter typesafe"; strings.Join(ids, " ") != want {
+	if want := "codex claude antigravity cursor grok openrouter typesafe"; strings.Join(ids, " ") != want {
 		t.Errorf("enabled = %v, want %s", ids, want)
 	}
 }
